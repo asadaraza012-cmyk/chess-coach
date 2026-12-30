@@ -3060,7 +3060,144 @@
     return out;
   }
 
+  // Browser Stockfish 19 Lite WASM Web Worker Driver
+  let sfMode = 'js'; // 'server' | 'wasm' | 'js'
+  let sfWorker = null;
+  let sfWorkerReady = false;
+  let sfWorkerQueue = [];
+  let sfWorkerBusy = false;
+  let sfWorkerLineHandler = null;
+
+  function initBrowserStockfish() {
+    return new Promise((resolve, reject) => {
+      try {
+        const w = new Worker('./stockfish-19-lite-single.js');
+        const timeout = setTimeout(() => {
+          reject(new Error('WASM worker timeout'));
+        }, 12000);
+        w.onerror = (err) => {
+          clearTimeout(timeout);
+          reject(err);
+        };
+        w.onmessage = (e) => {
+          const line = String(e.data || '').trim();
+          if (!line) return;
+          if (line.startsWith('id name ')) sfEngineName = line.slice(8).trim();
+          if (line === 'readyok' && !sfWorkerReady) {
+            sfWorkerReady = true;
+            sfWorker = w;
+            clearTimeout(timeout);
+            resolve(sfEngineName);
+            return;
+          }
+          if (sfWorkerLineHandler) sfWorkerLineHandler(line);
+        };
+        w.postMessage('uci');
+        w.postMessage('isready');
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  function sfWasmAnalyze(s, opts = {}) {
+    return new Promise((resolve, reject) => {
+      sfWorkerQueue.push({ s, opts, resolve, reject });
+      drainSfWasmQueue();
+    });
+  }
+
+  function drainSfWasmQueue() {
+    if (sfWorkerBusy || !sfWorkerQueue.length || !sfWorker) return;
+    sfWorkerBusy = true;
+    const { s, opts, resolve, reject } = sfWorkerQueue.shift();
+    const fen = stateToFEN(s);
+    const whiteSign = s.turn === 'w' ? 1 : -1;
+    const pvCount = Math.max(1, Math.min(4, parseInt(opts.multiPv, 10) || 1));
+    const elo = parseInt(opts.elo, 10) || 0;
+    const depth = Math.max(1, Math.min(18, parseInt(opts.depth, 10) || 12));
+    const movetime = parseInt(opts.movetime, 10) || 0;
+
+    if (elo >= 1320 && elo <= 3190) {
+      sfWorker.postMessage('setoption name UCI_LimitStrength value true');
+      sfWorker.postMessage(`setoption name UCI_Elo value ${Math.round(elo)}`);
+    } else {
+      sfWorker.postMessage('setoption name UCI_LimitStrength value false');
+    }
+    sfWorker.postMessage(`setoption name MultiPV value ${pvCount}`);
+    sfWorker.postMessage(`position fen ${fen}`);
+
+    const linesMap = new Map();
+    let maxDepth = 0, totalNodes = 0, lastNps = 0, settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) sfWorker.postMessage('stop');
+    }, Math.max(4000, (movetime || 2500) + 10000));
+
+    sfWorkerLineHandler = (line) => {
+      if (line.startsWith('info ') && line.includes(' pv ')) {
+        const dMatch = line.match(/\bdepth (\d+)/);
+        const mpMatch = line.match(/\bmultipv (\d+)/);
+        const nMatch = line.match(/\bnodes (\d+)/);
+        const npsMatch = line.match(/\bnps (\d+)/);
+        const cpMatch = line.match(/\bscore cp (-?\d+)/);
+        const mateMatch = line.match(/\bscore mate (-?\d+)/);
+        const pvMatch = line.match(/\bpv (.+)$/);
+        if (!pvMatch) return;
+        const d = dMatch ? parseInt(dMatch[1], 10) : 0;
+        const mp = mpMatch ? parseInt(mpMatch[1], 10) : 1;
+        const nodes = nMatch ? parseInt(nMatch[1], 10) : 0;
+        const nps = npsMatch ? parseInt(npsMatch[1], 10) : 0;
+        if (d >= maxDepth) maxDepth = d;
+        if (nodes > totalNodes) totalNodes = nodes;
+        if (nps > 0) lastNps = nps;
+        let scoreSideCp = 0, mate = null;
+        if (mateMatch) {
+          mate = parseInt(mateMatch[1], 10);
+          scoreSideCp = mate > 0 ? (30000 - mate) : (-30000 - mate);
+        } else if (cpMatch) {
+          scoreSideCp = parseInt(cpMatch[1], 10);
+        }
+        const evalWhite = scoreSideCp * whiteSign;
+        const pv = pvMatch[1].trim().split(/\s+/);
+        const prev = linesMap.get(mp);
+        if (!prev || d >= prev.depth) {
+          linesMap.set(mp, { multiPv: mp, depth: d, scoreSideCp, evalWhite, mate, move: pv[0], pv });
+        }
+      } else if (line.startsWith('bestmove ')) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        sfWorkerLineHandler = null;
+        const bm = line.split(/\s+/)[1];
+        const bestMove = (bm && bm !== '(none)') ? bm : null;
+        const lines = [...linesMap.values()].sort((a, b) => a.multiPv - b.multiPv);
+        const top = lines[0] || { evalWhite: 0, mate: null, pv: bestMove ? [bestMove] : [], depth: maxDepth };
+        sfWorkerBusy = false;
+        resolve({
+          engine: sfEngineName, bestMove, evalWhite: top.evalWhite, mate: top.mate,
+          depth: top.depth || maxDepth, nodes: totalNodes, nps: lastNps, pv: top.pv || [], lines
+        });
+        drainSfWasmQueue();
+      }
+    };
+
+    try {
+      if (movetime > 0) sfWorker.postMessage(`go movetime ${Math.min(6000, Math.round(movetime))}`);
+      else sfWorker.postMessage(`go depth ${depth}`);
+    } catch (err) {
+      settled = true;
+      clearTimeout(timer);
+      sfWorkerLineHandler = null;
+      sfWorkerBusy = false;
+      reject(err);
+      drainSfWasmQueue();
+    }
+  }
+
   async function sfAnalyze(s, opts = {}) {
+    if (sfMode === 'wasm' && sfWorker) {
+      return await sfWasmAnalyze(s, opts);
+    }
     const res = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3078,29 +3215,51 @@
 
   async function checkStockfishHealth() {
     const badge = document.getElementById('sfStatusBadge');
-    if (location.hostname.endsWith('github.io')) {
-      sfAvailable = false;
-      if (badge) { badge.textContent = '● Browser Engine'; badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/35'; }
-      if (engineInfoText) engineInfoText.textContent = 'Built-in JS Engine (clone for Stockfish 16)';
-      return;
+    // 1. Try local native Stockfish 16 server when not on github.io
+    if (!location.hostname.endsWith('github.io')) {
+      try {
+        const r = await fetch('/api/health');
+        if (r.ok) {
+          const d = await r.json();
+          if (d.ok) {
+            sfAvailable = true;
+            sfMode = 'server';
+            sfEngineName = d.engine || 'Stockfish 16';
+            if (badge) {
+              badge.textContent = `● ${sfEngineName} · NNUE LIVE`;
+              badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/35';
+            }
+            if (engineInfoText) engineInfoText.textContent = `${sfEngineName} · NNUE · 3500+ Elo`;
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. Load real in-browser Stockfish 19 Lite WASM Web Worker
+    if (badge) {
+      badge.textContent = 'Loading Stockfish WASM…';
+      badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30';
     }
     try {
-      const r = await fetch('/api/health');
-      if (!r.ok) throw new Error('offline');
-      const d = await r.json();
-      sfAvailable = !!d.ok;
-      sfEngineName = d.engine || 'Stockfish 16';
+      const name = await initBrowserStockfish();
+      sfAvailable = true;
+      sfMode = 'wasm';
+      sfEngineName = name || 'Stockfish 19 WASM';
       if (badge) {
-        badge.textContent = `● ${sfEngineName} · NNUE LIVE`;
+        badge.textContent = `● ${sfEngineName} · WASM LIVE`;
         badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/35';
       }
-      if (engineInfoText) engineInfoText.textContent = `${sfEngineName} · NNUE · 3500+ Elo`;
+      if (engineInfoText) engineInfoText.textContent = `${sfEngineName} · In-Browser NNUE`;
+      prepareCoachCacheForPlayer();
     } catch (_) {
       sfAvailable = false;
+      sfMode = 'js';
       if (badge) {
-        badge.textContent = 'Offline JS Engine';
-        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]';
+        badge.textContent = '● Browser JS Engine';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/35';
       }
+      if (engineInfoText) engineInfoText.textContent = 'Built-in JS Engine active';
     }
   }
   checkStockfishHealth();
@@ -3800,7 +3959,7 @@
 
   async function fetchGamesByUsername(platform, username, limit) {
     if (!username.trim()) throw new Error('Please enter a username.');
-    if (sfAvailable) {
+    if (sfMode === 'server') {
       const r = await fetch(`/api/games?platform=${encodeURIComponent(platform)}&username=${encodeURIComponent(username)}&limit=${encodeURIComponent(limit)}`);
       if (r.ok) {
         const d = await r.json();
