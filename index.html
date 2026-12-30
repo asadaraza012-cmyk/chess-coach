@@ -2349,42 +2349,130 @@
     return null;
   }
 
-  // Interactive Coach: Position-aware, intent-specific, persona-voiced evaluation!
+  // --- Real Board-Fact Inspectors for Direct, Specific Coaching ---
+  function getAttackersOfSquare(s, tr, tc, byCol) {
+    const attackers = [];
+    const seen = new Set();
+    const probe = { ...s, turn: byCol };
+    const pseudo = generatePseudoMoves(probe);
+    for (const pm of pseudo) {
+      if (pm.tr !== tr || pm.tc !== tc) continue;
+      const p = s.board[pm.fr][pm.fc];
+      if (!p || pieceColor(p) !== byCol) continue;
+      if (pieceType(p) === 'P' && pm.fc === pm.tc) continue; // pawn pushes don't attack
+      const key = `${pm.fr},${pm.fc}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      attackers.push({ type: pieceType(p), name: PIECE_NAMES[pieceType(p)], sq: sqToName(pm.fr, pm.fc), v: PIECE_VALUES[pieceType(p)] });
+    }
+    return attackers.sort((a, b) => a.v - b.v);
+  }
+
+  function analyzePawnStructure(board, col) {
+    const fileCounts = Array(8).fill(0);
+    const pawns = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (board[r][c] === col + 'P') {
+          fileCounts[c]++;
+          pawns.push({ r, c, sq: sqToName(r, c) });
+        }
+      }
+    }
+    const doubledFiles = [];
+    const isolated = [];
+    const passed = [];
+    for (let c = 0; c < 8; c++) {
+      if (fileCounts[c] >= 2) doubledFiles.push(`${FILES[c]}-file`);
+      if (fileCounts[c] > 0) {
+        const left = c > 0 ? fileCounts[c - 1] : 0;
+        const right = c < 7 ? fileCounts[c + 1] : 0;
+        if (left === 0 && right === 0) isolated.push(`${FILES[c]}-pawn`);
+      }
+    }
+    for (const p of pawns) {
+      if (isPassedPawn(board, p.r, p.c, col)) passed.push(p.sq);
+    }
+    return { count: pawns.length, doubledFiles, isolated, passed };
+  }
+
+  function computeMaterialReport(board, perspectiveCol) {
+    const val = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
+    const own = { P: 0, N: 0, B: 0, R: 0, Q: 0 };
+    const opp = { P: 0, N: 0, B: 0, R: 0, Q: 0 };
+    let ownPts = 0, oppPts = 0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p) continue;
+        const pt = pieceType(p);
+        if (pt === 'K') continue;
+        if (pieceColor(p) === perspectiveCol) { own[pt]++; ownPts += val[pt]; }
+        else { opp[pt]++; oppPts += val[pt]; }
+      }
+    }
+    const diff = ownPts - oppPts;
+    const fmt = (obj) => ['Q','R','B','N','P'].filter(k => obj[k] > 0).map(k => `${obj[k]}${k}`).join(' ');
+    return { diff, ownPts, oppPts, ownStr: fmt(own), oppStr: fmt(opp) };
+  }
+
+  function describePvSteps(s, pvSanArr, maxPlies = 4) {
+    if (!pvSanArr || !pvSanArr.length) return '';
+    let cur = cloneState(s);
+    const steps = [];
+    for (let i = 0; i < Math.min(maxPlies, pvSanArr.length); i++) {
+      const san = pvSanArr[i];
+      const legal = generateLegalMoves(cur);
+      const clean = san.replace(/[+#!?]/g, '');
+      const mv = legal.find(m => moveToSAN(cur, m, legal).replace(/[+#!?]/g, '') === clean);
+      if (!mv) break;
+      const side = cur.turn === 'w' ? 'White' : 'Black';
+      const cap = mv.captured ? ` taking the ${PIECE_NAMES[pieceType(mv.captured)]}` : '';
+      const chk = san.includes('+') ? ' with check' : (san.includes('#') ? ' (checkmate!)' : '');
+      const note = mv.castle ? (mv.castle === 'K' ? 'castles kingside' : 'castles queenside')
+        : `moves ${PIECE_NAMES[pieceType(mv.piece)]} to ${sqToName(mv.tr, mv.tc)}${cap}${chk}`;
+      steps.push(`<strong>${san}</strong> (${side} ${note})`);
+      cur = applyMove(cur, mv);
+    }
+    return steps.join(' → ');
+  }
+
+  const COACH_CHAT_MEMORY = { lastTopic: '', lastBestSan: '', lastPv: [], lastEvalWhite: 0, lastReplySig: '' };
+  const sfChatCache = new Map();
+
+  // Interactive Coach: Directly answers the SPECIFIC question asked about the current position!
   function evaluateUserIdea(text, s, historyArr, cachedBefore, extraCtx = {}) {
     const q = text.trim();
     const ql = q.toLowerCase();
     const col = s.turn;
     const opp = oppColor(col);
+    const sideLabel = col === 'w' ? 'White' : 'Black';
+    const oppLabel = opp === 'w' ? 'White' : 'Black';
     const sign = col === 'w' ? 1 : -1;
     const moveCount = historyArr.length;
     const persona = (typeof getActivePersona === 'function') ? getActivePersona() : { name: 'Coach', styleKey: 'engine', quipGood: '', quipBad: '' };
     const legalNow = generateLegalMoves(s);
 
-    // Strong candidate list for the current position
-    const engine = cachedBefore && cachedBefore.top && cachedBefore.top.length
-      ? cachedBefore
-      : (() => {
-          const r = analyzeTopMoves(s, 3, 420);
-          return {
-            move: r.move,
-            evalWhite: r.evalWhite,
-            san: r.move ? moveToSAN(s, r.move, legalNow) : '',
-            pv: r.pv || [],
-            top: (r.top || []).map(t => ({ ...t, san: t.san || (t.move ? moveToSAN(s, t.move, legalNow) : '') }))
-          };
-        })();
+    // Prefer live Stockfish result passed via extraCtx.sfRes, then cachedBefore, then JS fallback
+    const engine = extraCtx.sfRes || (cachedBefore && cachedBefore.top && cachedBefore.top.length ? cachedBefore : null) || (() => {
+      const r = analyzeTopMoves(s, 3, 400);
+      return {
+        move: r.move,
+        evalWhite: r.evalWhite,
+        san: r.move ? moveToSAN(s, r.move, legalNow) : '',
+        pv: r.pv || [],
+        top: (r.top || []).map(t => ({ ...t, san: t.san || (t.move ? moveToSAN(s, t.move, legalNow) : '') }))
+      };
+    })();
 
-    const bestEvalCp = engine.evalWhite * sign;
-    const bestSan = engine.san;
-    const bestMove = engine.move;
+    const bestEvalCp = (engine.evalWhite || 0) * sign;
+    const bestSan = engine.san || '';
+    const bestMove = engine.move || null;
     const bestPv = engine.pv || [];
     const totalPieces = countPiecesTotal(s.board);
     const phase = moveCount <= 12 ? 'opening' : (totalPieces <= 6 ? 'endgame' : 'middlegame');
 
-    // Scan live board facts
-    const hangingOwn = [];
-    const hangingOpp = [];
-    const passedOwn = [];
+    const hangingOwn = [], hangingOpp = [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = s.board[r][c];
@@ -2393,49 +2481,201 @@
         if (pt !== 'K' && isPieceHanging(s.board, r, c, pc)) {
           (pc === col ? hangingOwn : hangingOpp).push({ name: PIECE_NAMES[pt], sq: sqToName(r, c), v: PIECE_VALUES[pt] });
         }
-        if (pt === 'P' && pc === col && isPassedPawn(s.board, r, c, col)) {
-          passedOwn.push(sqToName(r, c));
-        }
       }
     }
     hangingOwn.sort((a, b) => b.v - a.v);
     hangingOpp.sort((a, b) => b.v - a.v);
 
-    // 1. Time / clock usage question (Analysis view)
+    const finish = (topic, res) => {
+      COACH_CHAT_MEMORY.lastTopic = topic;
+      COACH_CHAT_MEMORY.lastBestSan = bestSan;
+      COACH_CHAT_MEMORY.lastPv = bestPv;
+      COACH_CHAT_MEMORY.lastEvalWhite = engine.evalWhite;
+      return res;
+    };
+
+    // 1. Follow-up question: "why?", "explain more", "after that?", "then what?"
+    if (/^(why\??|why so\??|explain more|elaborate|tell me more|how so\??|and then\??|what happens after|then what\??|show line|line\??)$/.test(ql)) {
+      if (bestPv.length > 1) {
+        return finish('followup_pv', {
+          verdict: `Line Breakdown`,
+          verdictClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
+          body: `<p>Here is how the concrete sequence plays out from here:</p><p class="mt-1 leading-relaxed text-[11px]">${describePvSteps(s, bestPv, 5)}</p><p class="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Evaluation after that line: <span class="font-mono font-semibold">${formatEval(engine.evalWhite)}</span>.</p>`,
+          arrowMove: bestMove
+        });
+      }
+    }
+
+    // 2. Clock / time question (Analysis tab)
     if (/(time|clock|spent|rush|fast|slow|flag)/.test(ql) && typeof extraCtx.timeSpentSec === 'number') {
       const t = extraCtx.timeSpentSec;
       const avg = extraCtx.avgTimeSec || t;
       const ratio = avg > 0 ? t / avg : 1;
       const verdict = ratio >= 2.2 ? 'Deep Think' : ratio <= 0.4 ? 'Quick Move' : 'Steady Pace';
-      const comment = ratio >= 2.2
-        ? `You spent <strong>${t}s</strong> here (your average is ${avg.toFixed(1)}s). That's a big clock investment — good if it was a critical turning point, otherwise watch your clock reserve.`
+      const body = ratio >= 2.2
+        ? `<p>You spent <strong>${t}s</strong> here compared to your average of ${avg.toFixed(1)}s — a big think. Worth it only if this was a critical tactical turning point.</p>`
         : ratio <= 0.4
-          ? `You moved quickly in <strong>${t}s</strong> (average ${avg.toFixed(1)}s). Make sure fast moves aren't missing tactical checks or hanging pieces!`
-          : `You used <strong>${t}s</strong>, right around your game average (${avg.toFixed(1)}s).`;
-      return {
-        verdict,
-        verdictClass: ratio <= 0.4 ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' : 'bg-sky-500/15 text-sky-400 border-sky-500/35',
-        body: `<p>${comment}</p>`,
-        arrowMove: bestMove
-      };
+          ? `<p>You played this in just <strong>${t}s</strong> (average ${avg.toFixed(1)}s). Fast moves are fine in opening theory, but dangerous when tactics are on the board.</p>`
+          : `<p>You spent <strong>${t}s</strong>, right in line with your game average (${avg.toFixed(1)}s).</p>`;
+      return finish('time', { verdict, verdictClass: ratio <= 0.4 ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' : 'bg-sky-500/15 text-sky-400 border-sky-500/35', body, arrowMove: null });
     }
 
-    // 2. Hint without immediately spoiling the full answer
+    // 3. Direct square question: "is e4 safe?", "who attacks d5?", "what controls f7?", "hanging on c6?"
+    const sqMatch = ql.match(/\b(?:square\s+|on\s+|at\s+|is\s+|attack\w*\s+|defend\w*\s+|control\w*\s+|take\s+(?:on\s+)?|safe\s+(?:on\s+)?)([a-h][1-8])\b/)
+      || (/^(?:[a-h][1-8]\??|is [a-h][1-8] safe\??)$/.test(ql) ? ql.match(/([a-h][1-8])/) : null);
+    if (sqMatch && !parseMoveFromText(q, s)) {
+      const sqName = sqMatch[1];
+      const tc = FILES.indexOf(sqName[0]), tr = RANKS.indexOf(sqName[1]);
+      const occ = s.board[tr][tc];
+      const ownAtt = getAttackersOfSquare(s, tr, tc, col);
+      const oppAtt = getAttackersOfSquare(s, tr, tc, opp);
+      const occDesc = occ ? `${pieceColor(occ) === 'w' ? 'White' : 'Black'} <strong>${PIECE_NAMES[pieceType(occ)]}</strong>` : `empty square`;
+      const fmtList = (arr) => arr.length ? arr.map(a => `${a.name} (${a.sq})`).join(', ') : 'none';
+      const safetyNote = occ && pieceColor(occ) === col
+        ? (oppAtt.length === 0 ? `It is <strong>completely safe</strong> (no opponent pieces attack it).`
+          : ownAtt.length === 0 ? `It is <strong>HANGING!</strong> ${oppAtt[0].name} on ${oppAtt[0].sq} attacks it with no defender.`
+          : ownAtt.length >= oppAtt.length ? `It is <strong>defended</strong> (${ownAtt.length} defender${ownAtt.length>1?'s':''} vs ${oppAtt.length} attacker${oppAtt.length>1?'s':''}).`
+          : `It is <strong>under-defended</strong> (${oppAtt.length} attackers vs ${ownAtt.length} defender${ownAtt.length>1?'s':''})!`)
+        : (ownAtt.length > oppAtt.length ? `${sideLabel} controls <strong>${sqName}</strong> (${ownAtt.length} vs ${oppAtt.length}).`
+          : oppAtt.length > ownAtt.length ? `${oppLabel} controls <strong>${sqName}</strong> (${oppAtt.length} vs ${ownAtt.length}).`
+          : `Control of <strong>${sqName}</strong> is tied (${ownAtt.length} vs ${oppAtt.length}).`);
+      return finish('square', {
+        verdict: `Square ${sqName}`,
+        verdictClass: occ && pieceColor(occ) === col && oppAtt.length > ownAtt.length ? 'bg-rose-500/15 text-rose-400 border-rose-500/40' : 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+        body: `<p><strong>${sqName}</strong> currently holds: ${occDesc}. ${safetyNote}</p>` +
+              `<p class="mt-1 text-[11px]">• <strong>${sideLabel} attackers/defenders:</strong> ${fmtList(ownAtt)}</p>` +
+              `<p class="text-[11px]">• <strong>${oppLabel} attackers/defenders:</strong> ${fmtList(oppAtt)}</p>`,
+        arrowMove: null
+      });
+    }
+
+    // 4. Who is winning / evaluation question (answers directly, no move spam!)
+    if (/(who is (winning|better|ahead)|am i (winning|losing|better|worse)|what'?s the eval|evaluation|score\??|how am i doing)/.test(ql)) {
+      const mat = computeMaterialReport(s.board, col);
+      const ev = bestEvalCp;
+      const verdict = ev >= 250 ? `${sideLabel} is Winning` : ev >= 80 ? `${sideLabel} is Better` : ev <= -250 ? `${oppLabel} is Winning` : ev <= -80 ? `${oppLabel} is Better` : `Roughly Equal`;
+      const vClass = ev >= 80 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35' : ev <= -80 ? 'bg-rose-500/15 text-rose-400 border-rose-500/35' : 'bg-sky-500/15 text-sky-400 border-sky-500/35';
+      const castledOwn = isKingCastled(s.board, col), castledOpp = isKingCastled(s.board, opp);
+      const matText = mat.diff === 0 ? 'equal material' : (mat.diff > 0 ? `${sideLabel} is up <strong>+${mat.diff}</strong> in material` : `${oppLabel} is up <strong>+${Math.abs(mat.diff)}</strong> in material`);
+      return finish('eval', {
+        verdict: `${verdict} (${formatEval(engine.evalWhite)})`,
+        verdictClass: vClass,
+        body: `<p>Current evaluation is <strong class="font-mono">${formatEval(engine.evalWhite)}</strong> with ${matText}.</p>` +
+              `<p class="mt-1 text-[11px]">• <strong>King safety:</strong> ${sideLabel} ${castledOwn ? 'castled' : 'uncastled'} · ${oppLabel} ${castledOpp ? 'castled' : 'uncastled'}</p>` +
+              `<p class="text-[11px]">• <strong>Hanging pieces:</strong> ${hangingOwn.length ? `${sideLabel} has ${hangingOwn[0].name} on ${hangingOwn[0].sq}` : `${sideLabel} none`} · ${hangingOpp.length ? `${oppLabel} has ${hangingOpp[0].name} on ${hangingOpp[0].sq}` : `${oppLabel} none`}</p>`,
+        arrowMove: null
+      });
+    }
+
+    // 5. Material count question
+    if (/(material|pieces left|count pieces|up a pawn|down a pawn|who has more)/.test(ql)) {
+      const mat = computeMaterialReport(s.board, col);
+      return finish('material', {
+        verdict: mat.diff === 0 ? 'Material Equal' : (mat.diff > 0 ? `Up +${mat.diff}` : `Down ${mat.diff}`),
+        verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]',
+        body: `<p><strong>${sideLabel} (${mat.ownPts}):</strong> ${mat.ownStr || 'King only'}</p>` +
+              `<p class="mt-0.5"><strong>${oppLabel} (${mat.oppPts}):</strong> ${mat.oppStr || 'King only'}</p>` +
+              `<p class="mt-1 text-[11px] text-[var(--muted-foreground)]">${mat.diff === 0 ? 'Material is completely balanced — focus on piece activity and pawn structure.' : (mat.diff > 0 ? `You have a +${mat.diff} material edge.` : `Opponent leads by +${Math.abs(mat.diff)} in material.`)}</p>`,
+        arrowMove: null
+      });
+    }
+
+    // 6. Weakness / Pawn structure question
+    if (/(weakness|weak|target|pawn structure|pawns|isolated|doubled|passed)/.test(ql)) {
+      const pOwn = analyzePawnStructure(s.board, col);
+      const pOpp = analyzePawnStructure(s.board, opp);
+      const fmtStruct = (st) => {
+        const items = [];
+        if (st.doubledFiles.length) items.push(`doubled (${st.doubledFiles.join(', ')})`);
+        if (st.isolated.length) items.push(`isolated (${st.isolated.join(', ')})`);
+        if (st.passed.length) items.push(`<strong>passed pawn on ${st.passed.join(', ')}</strong>`);
+        return items.length ? items.join('; ') : 'clean, healthy pawn structure';
+      };
+      return finish('weakness', {
+        verdict: 'Structure & Targets',
+        verdictClass: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
+        body: `<p><strong>${sideLabel} pawns (${pOwn.count}):</strong> ${fmtStruct(pOwn)}.</p>` +
+              `<p class="mt-1"><strong>${oppLabel} pawns (${pOpp.count}):</strong> ${fmtStruct(pOpp)}.</p>` +
+              (hangingOpp.length ? `<p class="mt-1 text-emerald-400 text-[11px]">• Concrete target: undefended ${hangingOpp[0].name} on <strong>${hangingOpp[0].sq}</strong>.</p>` : '') +
+              (hangingOwn.length ? `<p class="mt-0.5 text-rose-400 text-[11px]">• Your weakness: undefended ${hangingOwn[0].name} on <strong>${hangingOwn[0].sq}</strong>.</p>` : ''),
+        arrowMove: null
+      });
+    }
+
+    // 7. Specific PIECE question: "where should my knight go?", "is my queen safe?", "what about my rook?", "worst piece"
+    const pieceWordMap = { knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K', pawn: 'P' };
+    const pieceMatch = ql.match(/\b(knight|bishop|rook|queen|king|worst piece|least active)\b/);
+    if (pieceMatch && !parseMoveFromText(q, s) && !/(attack the king|king safety|castle|trade.*queen)/.test(ql)) {
+      let targetPt = pieceWordMap[pieceMatch[1]] || null;
+      let isWorstQuery = /worst|least active/.test(pieceMatch[1]);
+      if (isWorstQuery) {
+        let worst = null;
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          const p = s.board[r][c];
+          if (p && pieceColor(p) === col && pieceType(p) !== 'P' && pieceType(p) !== 'K') {
+            const mob = legalNow.filter(m => m.fr === r && m.fc === c).length;
+            if (!worst || mob < worst.mob) worst = { r, c, pt: pieceType(p), mob };
+          }
+        }
+        if (worst) targetPt = worst.pt;
+      }
+      if (targetPt) {
+        const pieceMoves = legalNow.filter(m => pieceType(m.piece) === targetPt);
+        const locs = [];
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          if (s.board[r][c] === col + targetPt) {
+            const mob = pieceMoves.filter(m => m.fr === r && m.fc === c).length;
+            const hanging = targetPt !== 'K' && isPieceHanging(s.board, r, c, col);
+            locs.push({ sq: sqToName(r, c), mob, hanging });
+          }
+        }
+        if (!locs.length) {
+          return finish('piece', { verdict: `No ${PIECE_NAMES[targetPt]}`, verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]', body: `You don't have a ${PIECE_NAMES[targetPt]} left on the board.`, arrowMove: null });
+        }
+        const safeMoves = pieceMoves.filter(m => {
+          const af = applyMove(s, m);
+          return targetPt === 'K' || !isPieceHanging(af.board, m.tr, m.tc, col);
+        });
+        const bestForPiece = (() => {
+          const topHit = (engine.top || []).find(t => t.move && pieceType(t.move.piece) === targetPt);
+          if (topHit) return { move: topHit.move, san: topHit.san || moveToSAN(s, topHit.move, legalNow) };
+          const cands = (safeMoves.length ? safeMoves : pieceMoves).slice(0, 6);
+          if (!cands.length) return null;
+          let best = null, bestSc = -Infinity;
+          for (const mv of cands) {
+            const af = applyMove(s, mv);
+            const sc = evaluateBoard(af.board) * sign;
+            if (sc > bestSc) { bestSc = sc; best = mv; }
+          }
+          return best ? { move: best, san: moveToSAN(s, best, legalNow) } : null;
+        })();
+        const locSummary = locs.map(l => `<strong>${l.sq}</strong> (${l.mob} legal moves${l.hanging ? ', <span class="text-rose-400">UNDEFENDED!</span>' : ''})`).join(', ');
+        return finish('piece', {
+          verdict: `${isWorstQuery ? 'Worst Piece: ' : ''}${PIECE_NAMES[targetPt]}`,
+          verdictClass: locs.some(l => l.hanging) ? 'bg-rose-500/15 text-rose-400 border-rose-500/40' : 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+          body: `<p>Your ${PIECE_NAMES[targetPt]}${locs.length > 1 ? 's are' : ' is'} on ${locSummary}.</p>` +
+                (bestForPiece ? `<p class="mt-1">Best square for this piece: <strong>${bestForPiece.san}</strong>${bestForPiece.move && bestMove && bestForPiece.move.fr === bestMove.fr && bestForPiece.move.tr === bestMove.tr ? ` — which is also the engine's #1 move!` : ` (though overall the engine prefers <strong>${bestSan}</strong>).`}</p>` : `<p class="mt-1">This piece currently has no legal moves.</p>`),
+          arrowMove: bestForPiece ? bestForPiece.move : null
+        });
+      }
+    }
+
+    // 8. Hint (clue only — doesn't spoil the exact move)
     if (/^(hint|give me a hint|clue|nudge)\b/.test(ql) || /\b(a hint|give hint)\b/.test(ql)) {
       if (!bestMove) return { verdict: 'Hint', verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35', body: 'No legal moves left here.', arrowMove: null };
       const pt = PIECE_NAMES[pieceType(bestMove.piece)];
       const motifs = detectMoveMotifs(s, bestMove);
-      const clue = motifs.length ? `Look for a move that ${motifs[0].text.replace(/<strong>.*?<\/strong>/g, 'a key square/target')}.` : (bestMove.captured ? `Look closely at a forcing capture.` : (bestMove.castle ? `Think about securing your king first.` : `Ask yourself how to improve your ${pt}.`));
-      return {
+      const clue = motifs.length ? `It ${motifs[0].text.replace(/<strong>.*?<\/strong>/g, 'a key target')}.` : (bestMove.captured ? `Focus on a forcing capture.` : (bestMove.castle ? `Think about king safety.` : `Ask where your ${pt} is most active.`));
+      return finish('hint', {
         verdict: `${persona.name} Clue`,
         verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-        body: `<p>Try moving your <strong>${pt}</strong> from <strong>${sqToName(bestMove.fr, bestMove.fc)}</strong>. ${clue}</p><p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Ask <em>"best move"</em> or <em>"compare top moves"</em> if you want the exact move.</p>`,
+        body: `<p>Look at your <strong>${pt}</strong> on <strong>${sqToName(bestMove.fr, bestMove.fc)}</strong>. ${clue}</p>`,
         arrowMove: null
-      };
+      });
     }
 
-    // 3. Compare top 2-3 engine candidates / alternatives
-    if (/(compare|second best|other move|alternative|top moves|candidates|options)/.test(ql)) {
+    // 9. Compare top 2-3 engine candidates / alternatives
+    if (/(compare|second best|other move|alternative|top moves|candidates|options|what else)/.test(ql)) {
       const tops = (engine.top || []).slice(0, 3);
       if (tops.length >= 2) {
         const rows = tops.map((t, i) => {
@@ -2443,51 +2683,84 @@
           const sc = typeof t.evalWhite === 'number' ? formatEval(t.evalWhite) : '';
           return `<div class="flex items-center justify-between text-[11px] py-0.5"><span><strong>${i + 1}. ${san}</strong></span><span class="font-mono">${sc}</span></div>`;
         }).join('');
-        const gap = typeof tops[0].scoreCp === 'number' && typeof tops[1].scoreCp === 'number'
-          ? Math.abs(tops[0].scoreCp - tops[1].scoreCp) : 0;
+        const gap = typeof tops[0].scoreCp === 'number' && typeof tops[1].scoreCp === 'number' ? Math.abs(tops[0].scoreCp - tops[1].scoreCp) : 0;
         const gapNote = gap >= 120
-          ? `<strong>${tops[0].san || bestSan}</strong> stands clearly ahead of the rest (by ${(gap/100).toFixed(1)} pawns) — it's the critical move.`
-          : `The top options are very close (${(gap/100).toFixed(2)} pawns apart), so you can pick the one matching your style.`;
-        return {
-          verdict: `Top ${tops.length} Candidates`,
+          ? `<strong>${tops[0].san || bestSan}</strong> is clearly stronger (by ${(gap/100).toFixed(1)} pawns).`
+          : `Only ${(gap/100).toFixed(2)} pawns separate them — pick the one matching your style.`;
+        return finish('compare', {
+          verdict: `Top ${tops.length} Moves`,
           verdictClass: 'bg-blue-500/15 text-blue-400 border-blue-500/35',
           body: `<div class="rounded bg-[var(--card)] border border-[var(--border)] px-2 py-1 my-1">${rows}</div><p class="mt-1">${gapNote}</p>`,
           arrowMove: bestMove
-        };
+        });
       }
     }
 
-    // 4. Last move / why bad / why blunder / why this move
-    if (/(last move|previous move|why was .* bad|what did i miss|why blunder|why mistake|why this move|why not|explain)/.test(ql)) {
+    // 10. Specific candidate move proposed by user (backed by live Stockfish when available!)
+    const parsed = parseMoveFromText(q, s);
+    if (parsed) {
+      const after = applyMove(s, parsed.mv);
+      const afterRes = extraCtx.candSfRes || (generateLegalMoves(after).length === 0
+        ? { evalWhite: isInCheck(after.board, after.turn) ? (after.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0, move: null, pv: [] }
+        : searchBestMove(after, 3, 0, 320));
+      const userEvalCp = afterRes.evalWhite * sign;
+      const loss = Math.max(0, bestEvalCp - userEvalCp);
+      const oppLegal = generateLegalMoves(after);
+      const oppSan = afterRes.move ? moveToSAN(after, afterRes.move, oppLegal) : '';
+      const isSameAsBest = bestMove && parsed.mv.fr === bestMove.fr && parsed.mv.fc === bestMove.fc && parsed.mv.tr === bestMove.tr && parsed.mv.tc === bestMove.tc;
+      const userMotifs = detectMoveMotifs(s, parsed.mv);
+      const afterHanging = isPieceHanging(after.board, parsed.mv.tr, parsed.mv.tc, col);
+
+      if (isSameAsBest || loss <= 25) {
+        return finish('candidate_good', {
+          verdict: `${parsed.san}: Strong Idea ✓`,
+          verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+          body: `<p>Yes — <strong>${parsed.san}</strong> is ${isSameAsBest ? "the engine's #1 move" : "essentially equal to the best move"} (${formatEval(afterRes.evalWhite)})!${userMotifs.length ? ` It ${userMotifs[0].text}.` : ''}</p>${oppSan ? `<p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Expected reply: <span class="font-mono">${oppSan}</span></p>` : ''}`,
+          arrowMove: parsed.mv
+        });
+      }
+      if (loss <= 85) {
+        return finish('candidate_ok', {
+          verdict: `${parsed.san}: Playable`,
+          verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+          body: `<p><strong>${parsed.san}</strong> is playable (${formatEval(afterRes.evalWhite)}), about <strong>${(loss/100).toFixed(2)}</strong> pawns behind <strong>${bestSan}</strong>.</p>${oppSan ? `<p class="mt-1 text-[11px]">Against <strong>${parsed.san}</strong>, opponent can reply <strong>${oppSan}</strong>.</p>` : ''}`,
+          arrowMove: bestMove
+        });
+      }
+      const whyWrong = afterHanging
+        ? `It hangs your ${PIECE_NAMES[pieceType(parsed.mv.piece)]} on <strong>${sqToName(parsed.mv.tr, parsed.mv.tc)}</strong>!`
+        : (oppSan ? `Opponent punishes it with <strong>${oppSan}</strong>${afterRes.pv && afterRes.pv.length > 1 ? ` (<span class="font-mono">${afterRes.pv.slice(0,3).join(' ')}</span>)` : ''}, shifting the eval to <strong>${formatEval(afterRes.evalWhite)}</strong>.` : `It drops ${(loss/100).toFixed(1)} pawns.`);
+      return finish('candidate_bad', {
+        verdict: `${parsed.san}: Weak (−${(loss/100).toFixed(1)})`,
+        verdictClass: 'bg-rose-500/15 text-rose-400 border-rose-500/40',
+        body: `<p><strong>No, avoid ${parsed.san}.</strong> ${whyWrong}</p><p class="mt-1 text-[11px] text-emerald-400">Better here: <strong>${bestSan}</strong> (${formatEval(engine.evalWhite)}).</p>`,
+        arrowMove: bestMove,
+        refuteMove: afterRes.move
+      });
+    }
+
+    // 11. Last move / why bad / why blunder
+    if (/(last move|previous move|why was .* bad|what did i miss|why blunder|why mistake|why this move|why not)/.test(ql)) {
       const lastPlayer = [...historyArr].reverse().find(h => h.coachData);
       if (!lastPlayer) {
-        return {
-          verdict: persona.name,
-          verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]',
-          body: `No move has been played yet here! Try proposing a move like <strong>"What about e4?"</strong> or ask <strong>"What's the plan?"</strong>`,
-          arrowMove: null
-        };
+        return finish('last_none', { verdict: persona.name, verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]', body: `No move has been played yet — make a move or ask about any square or opening.`, arrowMove: null });
       }
       const cd = lastPlayer.coachData;
-      return {
+      return finish('last_move', {
         verdict: `${lastPlayer.san}: ${cd.label} ${cd.glyph}`,
         verdictClass: cd.badgeClass,
         body: `<p>${cd.explanation}</p>` +
-              (cd.problemText ? `<p class="mt-1.5 text-rose-400"><strong>What went wrong:</strong> ${cd.problemText}</p>` : '') +
-              (cd.whyBestText ? `<p class="mt-1.5 text-emerald-400"><strong>Better idea:</strong> ${cd.whyBestText}</p>` : '') +
-              (cd.loss >= 120 && persona.quipBad ? `<p class="mt-1 italic text-[11px] text-[var(--muted-foreground)]">— ${persona.name}: "${persona.quipBad}"</p>` : ''),
+              (cd.problemText ? `<p class="mt-1 text-rose-400 text-[11px]"><strong>What went wrong:</strong> ${cd.problemText}</p>` : '') +
+              (cd.whyBestText ? `<p class="mt-1 text-emerald-400 text-[11px]"><strong>Better:</strong> ${cd.whyBestText}</p>` : ''),
         arrowMove: cd.bestMove || null
-      };
+      });
     }
 
-    // 5. Threat scan / what opponent wants
-    if (/(threat|opponent|what is he|what is she|danger|attacking me|watch out|blunder check)/.test(ql)) {
+    // 12. Threat check
+    if (/(threat|opponent|what is he|what is she|danger|attacking me|watch out|blunder check|what does .* want)/.test(ql)) {
       const nullState = { board: s.board, turn: opp, castling: s.castling, ep: null, halfmove: s.halfmove + 1, fullmove: s.fullmove };
-      let threatMsg = '';
+      let threatMsg = hangingOwn.length ? `Your <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> is undefended right now. ` : '';
       let threatMove = null;
-      if (hangingOwn.length) {
-        threatMsg = `Immediate danger: your <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> is currently undefended! `;
-      }
       if (!isInCheck(s.board, opp)) {
         const oppRes = searchBestMove(nullState, 2, 0, 220);
         if (oppRes.move) {
@@ -2495,190 +2768,103 @@
           const oppSan = moveToSAN(nullState, oppRes.move, oppLegal);
           threatMove = oppRes.move;
           if (oppRes.move.captured) {
-            threatMsg += `If it were your opponent's turn, <strong>${oppSan}</strong> would capture your ${PIECE_NAMES[pieceType(oppRes.move.captured)]} on <strong>${sqToName(oppRes.move.tr, oppRes.move.tc)}</strong>.`;
-          } else if (oppSan.includes('+')) {
-            threatMsg += `Watch for the forcing check <strong>${oppSan}</strong>!`;
+            threatMsg += `If it were ${oppLabel}'s turn, <strong>${oppSan}</strong> would capture your ${PIECE_NAMES[pieceType(oppRes.move.captured)]} on <strong>${sqToName(oppRes.move.tr, oppRes.move.tc)}</strong>.`;
           } else {
-            threatMsg += `Their sharpest threat if unchecked is <strong>${oppSan}</strong>${oppRes.pv && oppRes.pv.length > 1 ? ` (<span class="font-mono">${oppRes.pv.slice(0,3).join(' ')}</span>)` : ''}.`;
+            threatMsg += `${oppLabel}'s sharpest threat is <strong>${oppSan}</strong>${oppRes.pv && oppRes.pv.length > 1 ? ` (<span class="font-mono">${oppRes.pv.slice(0,3).join(' ')}</span>)` : ''}.`;
           }
         }
       }
-      if (!threatMsg) threatMsg = `No immediate forced threat detected — focus on improving your pieces.`;
-      return {
-        verdict: 'Threat Check',
+      if (!threatMsg) threatMsg = `No immediate forced threat right now.`;
+      return finish('threat', {
+        verdict: hangingOwn.length ? 'Hanging Piece!' : 'Threat Check',
         verdictClass: hangingOwn.length ? 'bg-rose-500/15 text-rose-400 border-rose-500/40' : 'bg-amber-500/15 text-amber-400 border-amber-500/35',
-        body: `<p>${threatMsg}</p><p class="mt-1.5"><strong>Answer:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        body: `<p>${threatMsg}</p>`,
         arrowMove: bestMove,
         refuteMove: threatMove
-      };
+      });
     }
 
-    // 6. Tactical shots scan (fork / pin / check / capture)
+    // 13. Tactical scan
     if (/(tactic|combo|combination|fork|pin|skewer|check|capture|shot)/.test(ql)) {
-      const checks = legalNow.filter(m => moveToSAN(s, m, legalNow).includes('+')).map(m => moveToSAN(s, m, legalNow)).slice(0, 3);
-      const forks = legalNow.filter(m => detectMoveMotifs(s, m).some(x => x.kind === 'fork')).map(m => moveToSAN(s, m, legalNow)).slice(0, 2);
+      const checks = legalNow.filter(m => moveToSAN(s, m, legalNow).includes('+')).map(m => moveToSAN(s, m, legalNow)).slice(0, 4);
+      const forks = legalNow.filter(m => detectMoveMotifs(s, m).some(x => x.kind === 'fork')).map(m => moveToSAN(s, m, legalNow)).slice(0, 3);
       const parts = [];
-      if (hangingOpp.length) parts.push(`Undefended enemy target: <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
-      if (forks.length) parts.push(`Double-attack candidates: <span class="font-mono font-bold">${forks.join(', ')}</span>.`);
-      if (checks.length) parts.push(`Available checks: <span class="font-mono">${checks.join(', ')}</span>.`);
-      if (!parts.length) parts.push(`No flashy immediate fork or hanging piece — this position rewards quiet improvement.`);
-      return {
-        verdict: 'Tactical Scan',
-        verdictClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40',
-        body: `<p>${parts.join(' ')}</p><p class="mt-1.5"><strong>Strongest move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-        arrowMove: bestMove
-      };
+      if (hangingOpp.length) parts.push(`Undefended target: <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
+      if (forks.length) parts.push(`Fork / double-attack candidates: <span class="font-mono font-bold">${forks.join(', ')}</span>.`);
+      if (checks.length) parts.push(`Checks available: <span class="font-mono">${checks.join(', ')}</span>.`);
+      if (!parts.length) parts.push(`No immediate fork, check, or hanging piece — this position calls for quiet buildup.`);
+      return finish('tactic', { verdict: 'Tactical Scan', verdictClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40', body: `<p>${parts.join(' ')}</p>`, arrowMove: bestMove });
     }
 
-    // 7. Specific candidate move proposed by user
-    const parsed = parseMoveFromText(q, s);
-    if (parsed) {
-      const after = applyMove(s, parsed.mv);
-      const afterRes = generateLegalMoves(after).length === 0
-        ? { evalWhite: isInCheck(after.board, after.turn) ? (after.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0, move: null, pv: [] }
-        : searchBestMove(after, 3, 0, 320);
-      const userEvalCp = afterRes.evalWhite * sign;
-      const loss = Math.max(0, bestEvalCp - userEvalCp);
-      const oppLegal = generateLegalMoves(after);
-      const oppSan = afterRes.move ? moveToSAN(after, afterRes.move, oppLegal) : '';
-      const isSameAsBest = bestMove && parsed.mv.fr === bestMove.fr && parsed.mv.fc === bestMove.fc && parsed.mv.tr === bestMove.tr && parsed.mv.tc === bestMove.tc;
-      const userMotifs = detectMoveMotifs(s, parsed.mv);
-
-      if (isSameAsBest || loss <= 25) {
-        return {
-          verdict: `${parsed.san}: Strong Idea ✓`,
-          verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-          body: `<p><strong>${parsed.san}</strong> matches the engine's top tier (${formatEval(afterRes.evalWhite)})! ${userMotifs.length ? `It ${userMotifs[0].text}.` : ''}</p><p class="mt-1.5">${explainWhyBestMove(s, parsed.mv, parsed.san, bestPv)}</p>`,
-          arrowMove: parsed.mv
-        };
-      }
-      if (loss <= 85) {
-        return {
-          verdict: `${parsed.san}: Playable`,
-          verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
-          body: `<p><strong>${parsed.san}</strong> works (${formatEval(afterRes.evalWhite)}), though about <strong>${(loss/100).toFixed(1)} pawns</strong> shy of <strong>${bestSan}</strong>.</p><p class="mt-1.5"><strong>Why ${bestSan} edges it out:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-          arrowMove: bestMove
-        };
-      }
-      const hanging = isPieceHanging(after.board, parsed.mv.tr, parsed.mv.tc, col);
-      const whyWrong = hanging
-        ? `It leaves your ${PIECE_NAMES[pieceType(parsed.mv.piece)]} on <strong>${sqToName(parsed.mv.tr, parsed.mv.tc)}</strong> undefended!`
-        : (oppSan ? `Opponent replies <strong>${oppSan}</strong>${afterRes.pv && afterRes.pv.length > 1 ? ` (<span class="font-mono">${afterRes.pv.slice(0,3).join(' ')}</span>)` : ''}, swinging the eval to <strong>${formatEval(afterRes.evalWhite)}</strong>.` : `It drops ${(loss/100).toFixed(1)} pawns of advantage.`);
-      return {
-        verdict: `${parsed.san}: Flawed (−${(loss/100).toFixed(1)})`,
-        verdictClass: 'bg-rose-500/15 text-rose-400 border-rose-500/40',
-        body: `<p><strong>Problem with ${parsed.san}:</strong> ${whyWrong}</p><p class="mt-1.5"><strong>Better:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-        arrowMove: bestMove,
-        refuteMove: afterRes.move
-      };
-    }
-
-    // 8. Attacking / King Safety / Sacrifice plan
-    const undeveloped = countUndevelopedMinors(s.board, col);
-    const castled = isKingCastled(s.board, col);
-    const centerCtrl = countCenterControl(s.board, col);
-    const oppCenter = countCenterControl(s.board, opp);
-
-    if (/(attack|mate|kingside|sacrifice|sac|aggres)/.test(ql)) {
-      const premature = (!castled && moveCount <= 20) || undeveloped >= 2;
-      if (premature && bestEvalCp < 150) {
-        return {
-          verdict: 'Attack Too Early',
-          verdictClass: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
-          body: `<p>${!castled ? 'Your king is still stuck in the center' : ''}${!castled && undeveloped >= 2 ? ' and ' : ''}${undeveloped >= 2 ? `${undeveloped} minor pieces haven't moved yet` : ''}. Launching an attack right now risks getting hit by a central counterstrike.</p><p class="mt-1.5"><strong>First step:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-          arrowMove: bestMove
-        };
-      }
-      return {
-        verdict: 'Attacking Green Light',
-        verdictClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40',
-        body: `<p>Development is solid enough to hunt for active pressure! Look for checks, open files against the enemy king, and pieces you can bring into the attack.</p><p class="mt-1.5"><strong>Engine pick:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-        arrowMove: bestMove
-      };
-    }
-
-    if (/(castle|defend|safe|king safety|solid)/.test(ql)) {
-      return {
-        verdict: castled ? 'King Already Safe' : 'Prioritize Safety',
-        verdictClass: castled ? 'bg-sky-500/15 text-sky-400 border-sky-500/35' : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-        body: `<p>${castled ? `Your king is already tucked away safely. Now focus on activity — don't slip into passive defense.` : `Castling soon gets your king off the center files and activates a rook.`}</p><p class="mt-1.5"><strong>Suggested move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-        arrowMove: bestMove
-      };
-    }
-
-    // 9. Trading / Endgame simplification
-    if (/(trade|exchange|simplify|queen|endgame)/.test(ql)) {
-      const ahead = bestEvalCp >= 120;
-      const behind = bestEvalCp <= -120;
-      const passedNote = passedOwn.length ? ` You also have a passed pawn on <strong>${passedOwn.join(', ')}</strong> — trading pieces helps it march!` : '';
-      if (ahead) {
-        return {
-          verdict: 'Favor Trades ✓',
-          verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-          body: `<p>You're ahead (${formatEval(engine.evalWhite)}). Trading pieces cuts down your opponent's counterplay and simplifies into a winning ${phase === 'endgame' ? 'king-and-pawn phase' : 'endgame'}.${passedNote}</p><p class="mt-1.5"><strong>Concrete move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-          arrowMove: bestMove
-        };
-      }
-      if (behind) {
-        return {
-          verdict: 'Keep Complexity',
-          verdictClass: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
-          body: `<p>You're slightly worse (${formatEval(engine.evalWhite)}). Avoid trading queens or active pieces unless forced — keeping tension gives you practical fighting chances.</p><p class="mt-1.5"><strong>Best active try:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-          arrowMove: bestMove
-        };
-      }
-      return {
-        verdict: 'Trade Selectively',
-        verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
-        body: `<p>In an equal position (${formatEval(engine.evalWhite)}), trade when it removes their best defender or damages their pawn structure.${passedNote}</p><p class="mt-1.5"><strong>Engine choice:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-        arrowMove: bestMove
-      };
-    }
-
-    // 10. Opening / Development / Best move explicit request
-    if (/(best move|what should i play|exact move|opening|center|develop)/.test(ql)) {
-      const openingInfo = (typeof detectOpening === 'function') ? detectOpening(historyArr) : null;
-      const opLine = openingInfo && openingInfo.name ? `<strong>${openingInfo.name}:</strong> ` : '';
-      return {
+    // 14. Opening / Best move explicit request
+    if (/(best move|what should i play|exact move|opening)/.test(ql)) {
+      const opInfo = (typeof detectOpening === 'function') ? detectOpening(historyArr.map(h => h.san)) : null;
+      const opPrefix = opInfo && opInfo.name ? `<strong>${opInfo.name}:</strong> ` : '';
+      return finish('best', {
         verdict: `${persona.name}: ${bestSan}`,
         verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-        body: `<p>${opLine}${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        body: `<p>${opPrefix}${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove
-      };
+      });
     }
 
-    // 11. Tailored phase-specific strategic plan (never repeats the same static blurb!)
+    // 15. Attack / Trade / Castle / Endgame
+    const undeveloped = countUndevelopedMinors(s.board, col);
+    const castled = isKingCastled(s.board, col);
+    if (/(attack|mate|kingside|sacrifice|sac|aggres)/.test(ql)) {
+      const premature = (!castled && moveCount <= 20) || undeveloped >= 2;
+      return finish('attack', {
+        verdict: premature && bestEvalCp < 150 ? 'Attack Too Early' : 'Attacking Chance',
+        verdictClass: premature && bestEvalCp < 150 ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40',
+        body: premature && bestEvalCp < 150
+          ? `<p>Hold off on all-out attacking for a moment: ${!castled ? 'your king is still in the center' : ''}${!castled && undeveloped >= 2 ? ' and ' : ''}${undeveloped >= 2 ? `${undeveloped} minor pieces are still undeveloped` : ''}. Finish developing first or a central counter will bite.</p>`
+          : `<p>Your pieces are ready to press! Look at open files near the ${oppLabel} king, forcing checks, and sacrifices that rip open cover. Engine favors <strong>${bestSan}</strong>.</p>`,
+        arrowMove: bestMove
+      });
+    }
+    if (/(castle|defend|safe|solid)/.test(ql)) {
+      return finish('safety', {
+        verdict: castled ? 'Already Castled' : 'Secure King First',
+        verdictClass: castled ? 'bg-sky-500/15 text-sky-400 border-sky-500/35' : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+        body: castled
+          ? `<p>Your king is already safe on the back rank — focus on active piece play rather than passive defense.</p>`
+          : `<p>Yes, castling soon is smart here to get your king off the center files and connect your rooks.</p>`,
+        arrowMove: bestMove
+      });
+    }
+    if (/(trade|exchange|simplify|endgame)/.test(ql)) {
+      const pOwn = analyzePawnStructure(s.board, col);
+      const passedNote = pOwn.passed.length ? ` With your passed pawn on <strong>${pOwn.passed.join(', ')}</strong>, trades help it promote.` : '';
+      return finish('trade', {
+        verdict: bestEvalCp >= 120 ? 'Favor Trades ✓' : bestEvalCp <= -120 ? 'Avoid Trades' : 'Trade Selectively',
+        verdictClass: bestEvalCp >= 120 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35' : bestEvalCp <= -120 ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' : 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+        body: `<p>${bestEvalCp >= 120 ? `You're ahead (${formatEval(engine.evalWhite)}) — simplifying cuts counterplay.` : bestEvalCp <= -120 ? `You're behind (${formatEval(engine.evalWhite)}) — keep pieces on the board for practical chances.` : `Position is balanced (${formatEval(engine.evalWhite)}) — trade only if it damages their structure or removes a key defender.`}${passedNote}</p>`,
+        arrowMove: null
+      });
+    }
+
+    // 16. Direct phase-specific plan tailored to actual board state
+    const pOwn = analyzePawnStructure(s.board, col);
+    const mat = computeMaterialReport(s.board, col);
     const planSteps = [];
-    if (hangingOwn.length) planSteps.push(`Protect or move your hanging <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong>.`);
-    if (hangingOpp.length) planSteps.push(`Target their undefended <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
+    if (hangingOwn.length) planSteps.push(`Deal with your hanging <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> first.`);
+    if (hangingOpp.length) planSteps.push(`Exploit their undefended <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
     if (phase === 'opening') {
-      if (undeveloped > 0) planSteps.push(`Develop your remaining <strong>${undeveloped}</strong> minor piece${undeveloped > 1 ? 's' : ''} toward the center.`);
-      if (!castled) planSteps.push(`Castle soon to secure your king and connect your rooks.`);
+      if (undeveloped > 0) planSteps.push(`Bring out your remaining <strong>${undeveloped}</strong> minor piece${undeveloped > 1 ? 's' : ''}.`);
+      if (!castled) planSteps.push(`Castle to protect your king and link your rooks.`);
     } else if (phase === 'middlegame') {
-      if (centerCtrl < oppCenter) planSteps.push(`Challenge their central space before starting any flank play.`);
-      else planSteps.push(`Look for open files, weak enemy pawns, or a strong outpost for your knights/bishops.`);
+      planSteps.push(mat.diff > 0 ? `You're up +${mat.diff} — neutralize counterplay and trade into a won endgame.` : `Fight for central squares and activate your least-active piece.`);
     } else {
-      planSteps.push(`Activate your king toward the center — king activity decides endgames.`);
-      if (passedOwn.length) planSteps.push(`Push and support your passed pawn on <strong>${passedOwn[0]}</strong>.`);
+      planSteps.push(`Centralize your king — king activity decides endgames.`);
+      if (pOwn.passed.length) planSteps.push(`Advance and escort your passed pawn on <strong>${pOwn.passed[0]}</strong>.`);
     }
-    const styleTip = persona.styleKey === 'attacking'
-      ? `Think energetically — look for initiative and forcing moves first.`
-      : persona.styleKey === 'positional'
-        ? `Ask which of your pieces is doing the least right now and improve it.`
-        : persona.styleKey === 'endgame'
-          ? `Reduce opponent counterplay and think about which piece trades favor you.`
-          : persona.styleKey === 'classical'
-            ? `Before committing, ask what your opponent's best reply would be (prophylaxis).`
-            : `Compare your move against the opponent's checks, captures, and threats.`;
-
-    return {
+    return finish('plan', {
       verdict: `${phase.charAt(0).toUpperCase() + phase.slice(1)} Plan (${formatEval(engine.evalWhite)})`,
       verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]',
       body: `<ul class="list-disc pl-4 space-y-0.5 text-[11px]">${planSteps.slice(0, 3).map(x => `<li>${x}</li>`).join('')}</ul>` +
-            `<p class="mt-1.5"><strong>Top move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>` +
-            `<p class="mt-1 italic text-[11px] text-[var(--muted-foreground)]">${persona.name}: ${styleTip}</p>`,
+            `<p class="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Ask me about any specific move (<em>"Is Bc4 good?"</em>), square (<em>"Is d5 safe?"</em>), piece (<em>"Where should my knight go?"</em>), or <em>"Who is better?"</em></p>`,
       arrowMove: bestMove
-    };
+    });
   }
 
   // =========================================================
@@ -4841,7 +5027,7 @@
     anChatMessages.appendChild(wrap);
     anChatMessages.scrollTop = anChatMessages.scrollHeight;
   }
-  function handleAnChatSubmit(text) {
+  async function handleAnChatSubmit(text) {
     const clean = text.trim();
     if (!clean) return;
     addAnChatBubble('user', clean);
@@ -4855,7 +5041,17 @@
     const curItem = anViewIdx > 0 ? anItems[anViewIdx - 1] : null;
     const withTimes = anItems.filter(it => typeof it.timeSpentSec === 'number' && !isNaN(it.timeSpentSec) && (!curItem || it.col === curItem.col));
     const avgTimeSec = withTimes.length ? withTimes.reduce((a, b) => a + b.timeSpentSec, 0) / withTimes.length : undefined;
-    const extraCtx = curItem && typeof curItem.timeSpentSec === 'number' ? { timeSpentSec: curItem.timeSpentSec, avgTimeSec } : {};
+    let thinkingBubble = null;
+    if (sfAvailable) {
+      addAnChatBubble('coach', `<span class="text-[11px] text-[var(--muted-foreground)] italic">Checking with ${sfEngineName}…</span>`);
+      thinkingBubble = anChatMessages.lastElementChild;
+    }
+    const liveCtx = await getLiveCoachContext(st, clean, null);
+    if (thinkingBubble) thinkingBubble.remove();
+    const extraCtx = {
+      ...liveCtx,
+      ...(curItem && typeof curItem.timeSpentSec === 'number' ? { timeSpentSec: curItem.timeSpentSec, avgTimeSec } : {})
+    };
     const reply = evaluateUserIdea(clean, st, histSlice, null, extraCtx);
     addAnChatBubble('coach', reply.body, { verdict: reply.verdict, verdictClass: reply.verdictClass });
     if (reply.arrowMove) {
