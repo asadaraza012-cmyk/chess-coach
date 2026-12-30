@@ -2460,13 +2460,17 @@
     return steps.join(' → ');
   }
 
-  const COACH_CHAT_MEMORY = { lastTopic: '', lastBestSan: '', lastPv: [], lastEvalWhite: 0, lastReplySig: '' };
+  const COACH_CHAT_MEMORY = {
+    lastTopic: '', lastBestSan: '', lastPv: [], lastEvalWhite: 0,
+    lastCandFen: '', lastCandMove: null, lastCandSan: '', lastCandPv: [], lastCandEvalWhite: 0
+  };
   const sfChatCache = new Map();
 
   // Interactive Coach: Directly answers the SPECIFIC question asked about the current position!
   function evaluateUserIdea(text, s, historyArr, cachedBefore, extraCtx = {}) {
     const q = text.trim();
     const ql = q.toLowerCase();
+    const curFen = stateToFEN(s);
     const col = s.turn;
     const opp = oppColor(col);
     const sideLabel = col === 'w' ? 'White' : 'Black';
@@ -2517,14 +2521,24 @@
       return res;
     };
 
-    // 1. Follow-up question: "why?", "explain more", "after that?", "then what?"
-    if (/^(why\??|why so\??|explain more|elaborate|tell me more|how so\??|and then\??|what happens after|then what\??|show line|line\??)$/.test(ql)) {
-      if (bestPv.length > 1) {
-        return finish('followup_pv', {
-          verdict: `Line Breakdown`,
+    // 1. Follow-up question: "Why it's best", "why?", "why is it good?", "explain", "what does it do?", "then what?"
+    const isFollowUpWhy = /\b(why(?:\s+(?:it'?s|is\s+it|is\s+that|that'?s|this\s+is|so))?(?:\s+(?:best|good|better|strong|recommended))?|what\s+does\s+(?:it|that|this)\s+do|how\s+does\s+(?:it|that)\s+help|explain(?:\s+(?:it|that|more|why))?|elaborate|tell\s+me\s+more|and\s+then|then\s+what|what\s+happens\s+after|show\s+line)\b/.test(ql)
+      && !parseMoveFromText(q, s)
+      && !/\b(last\s+move|previous\s+move|blunder|mistake|bad|lose|lost)\b/.test(ql);
+    if (isFollowUpWhy) {
+      const hasCandHere = COACH_CHAT_MEMORY.lastCandFen === curFen && COACH_CHAT_MEMORY.lastCandMove;
+      const targetMove = hasCandHere ? COACH_CHAT_MEMORY.lastCandMove : bestMove;
+      const targetSan = hasCandHere ? COACH_CHAT_MEMORY.lastCandSan : bestSan;
+      const targetPv = hasCandHere && COACH_CHAT_MEMORY.lastCandPv.length ? COACH_CHAT_MEMORY.lastCandPv : bestPv;
+      const targetEval = hasCandHere ? COACH_CHAT_MEMORY.lastCandEvalWhite : engine.evalWhite;
+      if (targetMove && targetSan) {
+        const reason = explainWhyBestMove(s, targetMove, targetSan, targetPv);
+        const steps = targetPv.length > 1 ? `<p class="mt-1.5 leading-relaxed text-[11px]">${describePvSteps(s, targetPv, 5)}</p>` : '';
+        return finish('followup_why', {
+          verdict: `Why ${targetSan}`,
           verdictClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
-          body: `<p>Here is how the concrete sequence plays out from here:</p><p class="mt-1 leading-relaxed text-[11px]">${describePvSteps(s, bestPv, 5)}</p><p class="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Evaluation after that line: <span class="font-mono font-semibold">${formatEval(engine.evalWhite)}</span>.</p>`,
-          arrowMove: bestMove
+          body: `<p>${reason}</p>${steps}<p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Resulting eval: <span class="font-mono font-semibold">${formatEval(targetEval)}</span>.</p>`,
+          arrowMove: targetMove
         });
       }
     }
@@ -2733,6 +2747,12 @@
       const isSameAsBest = bestMove && parsed.mv.fr === bestMove.fr && parsed.mv.fc === bestMove.fc && parsed.mv.tr === bestMove.tr && parsed.mv.tc === bestMove.tc;
       const userMotifs = detectMoveMotifs(s, parsed.mv);
       const afterHanging = isPieceHanging(after.board, parsed.mv.tr, parsed.mv.tc, col);
+      // Remember this exact candidate move for follow-up questions like "Why it's best"
+      COACH_CHAT_MEMORY.lastCandFen = curFen;
+      COACH_CHAT_MEMORY.lastCandMove = parsed.mv;
+      COACH_CHAT_MEMORY.lastCandSan = parsed.san;
+      COACH_CHAT_MEMORY.lastCandPv = [parsed.san, ...((afterRes.pv || []).slice(0, 4))];
+      COACH_CHAT_MEMORY.lastCandEvalWhite = afterRes.evalWhite;
 
       if (isSameAsBest || loss <= 25) {
         return finish('candidate_good', {
