@@ -511,9 +511,12 @@
 
         <!-- Progress bar -->
         <div id="anProgressWrap" class="hidden space-y-1">
-          <div class="flex items-center justify-between text-[11px] text-[var(--muted-foreground)]">
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
             <span id="anProgressText">Analyzing…</span>
-            <span id="anProgressPct" class="font-mono font-semibold">0%</span>
+            <div class="flex items-center gap-2">
+              <span id="anProgressPct" class="font-mono font-semibold">0%</span>
+              <button id="anCancelBtn" type="button" class="text-[10px] font-semibold px-2 py-0.5 rounded border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 cursor-pointer">Cancel</button>
+            </div>
           </div>
           <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]">
             <div id="anProgressBar" class="h-full bg-[var(--primary)] transition-all duration-150" style="width: 0%;"></div>
@@ -1966,9 +1969,19 @@
     return parts.join(' ');
   }
 
+  // Official Lichess winning-chances sigmoid (0..100%)
+  function evalToWinPct(cp) {
+    if (cp >= MATE_SCORE - 100) return 100;
+    if (cp <= -MATE_SCORE + 100) return 0;
+    const clamped = Math.max(-2000, Math.min(2000, cp));
+    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamped)) - 1);
+  }
+
   function analyzeMoveQuality(prevState, playerMove, afterState, beforeCache, afterEvalRes, sanPlayed, moveCount) {
     const col = prevState.turn;
     const sign = col === 'w' ? 1 : -1;
+    const legalBefore = generateLegalMoves(prevState);
+    const isForcedOnlyMove = legalBefore.length === 1;
     const bestMoveBefore = beforeCache.move;
     const sanBest = beforeCache.san;
     const bestEvalWhiteBefore = beforeCache.evalWhite;
@@ -1983,13 +1996,36 @@
 
     const beforeCp = bestEvalWhiteBefore * sign;
     const afterCp = afterEvalWhite * sign;
-    let loss = Math.max(0, beforeCp - afterCp);
+    const beforeWin = evalToWinPct(beforeCp);
+    const afterWin = evalToWinPct(afterCp);
+    const deliveredMate = refuteLegal.length === 0 && isInCheck(afterState.board, afterState.turn);
+    const alreadyWinningMate = beforeCp >= MATE_SCORE - 100 && afterCp >= MATE_SCORE - 100;
+    const alreadyGettingMated = beforeCp <= -MATE_SCORE + 100 && afterCp <= -MATE_SCORE + 100;
+    const allowedForcedMate = afterCp <= -MATE_SCORE + 100 && beforeCp > -MATE_SCORE + 100;
 
-    const isBestExact = bestMoveBefore &&
+    let loss = Math.max(0, beforeCp - afterCp);
+    let winDrop = Math.max(0, beforeWin - afterWin);
+    // Avoid huge fake centipawn loss when converting mate -> crushing position or mate -> slower mate
+    if (alreadyWinningMate || deliveredMate) {
+      loss = 0;
+      winDrop = 0;
+    } else if (beforeCp >= MATE_SCORE - 100 && afterCp >= 450) {
+      loss = Math.min(loss, 80);
+    } else if (alreadyGettingMated) {
+      loss = 0;
+      winDrop = 0;
+    } else {
+      loss = Math.min(loss, 1200);
+    }
+
+    const isBestExact = isForcedOnlyMove || deliveredMate || (bestMoveBefore &&
       bestMoveBefore.fr === playerMove.fr && bestMoveBefore.fc === playerMove.fc &&
       bestMoveBefore.tr === playerMove.tr && bestMoveBefore.tc === playerMove.tc &&
-      (bestMoveBefore.promo || null) === (playerMove.promo || null);
-    if (isBestExact) loss = 0;
+      (bestMoveBefore.promo || null) === (playerMove.promo || null));
+    if (isBestExact) {
+      loss = 0;
+      winDrop = 0;
+    }
 
     // Gap to 2nd-best move (for "Great !" detection)
     const gapToSecond = topMoves.length >= 2 ? (topMoves[0].scoreCp - topMoves[1].scoreCp) : 0;
@@ -2004,46 +2040,46 @@
       !isSquareAttacked(afterState.board, playerMove.tr, playerMove.tc, col);
     const isRecapture = false; // captured piece already accounted for via capVal
 
-    // Classification
+    // Classification (Win%-drop driven to prevent fake blunders in decided endgames)
     let label = 'Good', badgeClass = 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30', glyph = '', category = 'good';
 
-    if (loss <= 22 && isHangingSac && afterCp >= -20 && !isRecapture) {
+    if (winDrop <= 1.2 && loss <= 22 && isHangingSac && afterCp >= -20 && !isRecapture && !isForcedOnlyMove) {
       label = 'Brilliant';
       badgeClass = 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40';
       glyph = '!!';
       category = 'brilliant';
-    } else if (loss <= 25 && (gapToSecond >= 135 || (beforeCp <= -80 && afterCp >= 80))) {
+    } else if (!isForcedOnlyMove && winDrop <= 1.8 && loss <= 25 && (gapToSecond >= 135 || (beforeCp <= -80 && afterCp >= 80))) {
       label = 'Great Move';
       badgeClass = 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/40';
       glyph = '!';
       category = 'great';
-    } else if (isBestExact || loss <= 10) {
+    } else if (isBestExact || (winDrop <= 0.8 && loss <= 15)) {
       label = 'Best Move';
       badgeClass = 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35';
       glyph = '★';
       category = 'best';
-    } else if (loss <= 38) {
+    } else if (winDrop <= 2.5 || (loss <= 38 && afterCp > -MATE_SCORE + 100)) {
       label = 'Excellent';
       badgeClass = 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
       glyph = '✓';
       category = 'excellent';
-    } else if (loss <= 85) {
+    } else if (winDrop <= 5.5 && !allowedForcedMate) {
       label = 'Good';
       badgeClass = 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30';
       glyph = '';
       category = 'good';
-    } else if (afterCp <= -MATE_SCORE + 50 || loss >= 260) {
+    } else if (allowedForcedMate || winDrop >= 22 || (loss >= 260 && afterCp < 350)) {
       label = 'Blunder';
       badgeClass = 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40';
       glyph = '??';
       category = 'blunder';
-    } else if (beforeCp >= 200 && loss >= 120 && afterCp <= 130) {
-      // Had a winning position/tactic and let the opponent escape (without hanging a full piece)
+    } else if (beforeWin >= 75 && winDrop >= 14 && afterCp <= 180) {
+      // Had a winning position/tactic and let the opponent escape (without allowing forced mate or turning dead lost)
       label = 'Miss';
       badgeClass = 'bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/40';
       glyph = '✕';
       category = 'miss';
-    } else if (loss <= 150) {
+    } else if (winDrop < 12) {
       label = 'Inaccuracy';
       badgeClass = 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35';
       glyph = '?!';
@@ -2065,7 +2101,11 @@
     } else if (category === 'great') {
       summary = `<strong>Great move!</strong> <strong>${sanPlayed}</strong> was the critical, only winning/saving idea in a sharp position.`;
     } else if (category === 'best') {
-      summary = `Spot on! <strong>${sanPlayed}</strong> is the engine's #1 choice.`;
+      summary = isForcedOnlyMove
+        ? `<strong>${sanPlayed}</strong> is the only legal move here.`
+        : deliveredMate
+          ? `<strong>Checkmate!</strong> <strong>${sanPlayed}</strong> ends the game.`
+          : `Spot on! <strong>${sanPlayed}</strong> is the engine's #1 choice.`;
     } else if (category === 'excellent') {
       summary = `Very strong move! <strong>${sanPlayed}</strong> is almost indistinguishable from the top engine move.`;
     } else if (category === 'good') {
@@ -2084,9 +2124,9 @@
 
     // Concrete problem explanation for suboptimal moves
     if (isBad) {
-      if (afterCp <= -MATE_SCORE + 50) {
+      if (allowedForcedMate) {
         problemParts.push(`It allows a forced checkmate sequence starting with <strong>${refuteSan}</strong>.`);
-      } else if (beforeCp >= MATE_SCORE - 50 && afterCp < MATE_SCORE - 50) {
+      } else if (beforeCp >= MATE_SCORE - 100 && afterCp < MATE_SCORE - 100) {
         problemParts.push(`You missed a forced checkmate with <strong>${sanBest}</strong>.`);
       }
 
@@ -2133,11 +2173,11 @@
 
     const whyBest = isBad && bestMoveBefore ? explainWhyBestMove(prevState, bestMoveBefore, sanBest, bestPv) : '';
 
-    // Lichess-inspired accuracy curve
-    const moveAcc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * (loss / 10)) - 3.1669));
+    // Official Lichess Win%-loss accuracy curve
+    const moveAcc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * winDrop) - 3.1669));
 
     return {
-      label, badgeClass, glyph, category, loss, moveAcc,
+      label, badgeClass, glyph, category, loss, winDrop, moveAcc,
       explanation: summary,
       problemText: problemParts.join(' '),
       whyBestText: whyBest,
@@ -3061,21 +3101,25 @@
     return out;
   }
 
-  // Browser Stockfish 19 Lite WASM Web Worker Driver
+  // Browser Stockfish 19 Lite WASM Web Worker Driver + Parallel Worker Pool
   let sfMode = 'js'; // 'server' | 'wasm' | 'js'
   let sfWorker = null;
   let sfWorkerReady = false;
   let sfWorkerQueue = [];
   let sfWorkerBusy = false;
   let sfWorkerLineHandler = null;
+  let sfAnalysisCancelToken = 0;
 
-  function initBrowserStockfish() {
+  function createSfWasmWorker(hashMb = 32) {
     return new Promise((resolve, reject) => {
       try {
         const w = new Worker('./stockfish-19-lite-single.js');
+        let isReady = false;
+        let name = 'Stockfish 19 WASM';
         const timeout = setTimeout(() => {
-          reject(new Error('WASM worker timeout'));
-        }, 12000);
+          if (!isReady) { try { w.terminate(); } catch (_) {} reject(new Error('WASM worker timeout')); }
+        }, 15000);
+        const slot = { worker: w, busy: false, handler: null, name };
         w.onerror = (err) => {
           clearTimeout(timeout);
           reject(err);
@@ -3083,19 +3127,124 @@
         w.onmessage = (e) => {
           const line = String(e.data || '').trim();
           if (!line) return;
-          if (line.startsWith('id name ')) sfEngineName = line.slice(8).trim();
-          if (line === 'readyok' && !sfWorkerReady) {
-            sfWorkerReady = true;
-            sfWorker = w;
+          if (line.startsWith('id name ')) {
+            name = line.slice(8).trim();
+            slot.name = name;
+          }
+          if (line === 'readyok' && !isReady) {
+            isReady = true;
             clearTimeout(timeout);
-            resolve(sfEngineName);
+            resolve(slot);
             return;
           }
-          if (sfWorkerLineHandler) sfWorkerLineHandler(line);
+          if (slot.handler) slot.handler(line);
         };
         w.postMessage('uci');
+        w.postMessage(`setoption name Hash value ${hashMb}`);
         w.postMessage('isready');
       } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  function initBrowserStockfish() {
+    return createSfWasmWorker(32).then((slot) => {
+      sfWorkerReady = true;
+      sfWorker = slot.worker;
+      sfEngineName = slot.name || 'Stockfish 19 WASM';
+      slot.worker.onmessage = (e) => {
+        const line = String(e.data || '').trim();
+        if (!line) return;
+        if (line.startsWith('id name ')) sfEngineName = line.slice(8).trim();
+        if (sfWorkerLineHandler) sfWorkerLineHandler(line);
+      };
+      return sfEngineName;
+    });
+  }
+
+  function runSfOnSlot(slot, s, opts = {}) {
+    return new Promise((resolve, reject) => {
+      const fen = stateToFEN(s);
+      const whiteSign = s.turn === 'w' ? 1 : -1;
+      const pvCount = Math.max(1, Math.min(4, parseInt(opts.multiPv, 10) || 1));
+      const elo = parseInt(opts.elo, 10) || 0;
+      const depth = Math.max(1, Math.min(22, parseInt(opts.depth, 10) || 14));
+      const movetime = parseInt(opts.movetime, 10) || 0;
+      const useDepthWithCap = !!opts.depthCap && depth > 0 && movetime > 0;
+
+      if (elo >= 1320 && elo <= 3190) {
+        slot.worker.postMessage('setoption name UCI_LimitStrength value true');
+        slot.worker.postMessage(`setoption name UCI_Elo value ${Math.round(elo)}`);
+      } else {
+        slot.worker.postMessage('setoption name UCI_LimitStrength value false');
+      }
+      slot.worker.postMessage(`setoption name MultiPV value ${pvCount}`);
+      slot.worker.postMessage(`position fen ${fen}`);
+
+      const linesMap = new Map();
+      let maxDepth = 0, totalNodes = 0, lastNps = 0, settled = false, hasScore = false;
+      const timer = setTimeout(() => {
+        if (!settled) slot.worker.postMessage('stop');
+      }, Math.max(3000, (movetime || 2500) + 6000));
+
+      slot.handler = (line) => {
+        if (line.startsWith('info ') && line.includes(' pv ')) {
+          const dMatch = line.match(/\bdepth (\d+)/);
+          const mpMatch = line.match(/\bmultipv (\d+)/);
+          const nMatch = line.match(/\bnodes (\d+)/);
+          const npsMatch = line.match(/\bnps (\d+)/);
+          const cpMatch = line.match(/\bscore cp (-?\d+)/);
+          const mateMatch = line.match(/\bscore mate (-?\d+)/);
+          const pvMatch = line.match(/\bpv (.+)$/);
+          if (!pvMatch) return;
+          const d = dMatch ? parseInt(dMatch[1], 10) : 0;
+          const mp = mpMatch ? parseInt(mpMatch[1], 10) : 1;
+          const nodes = nMatch ? parseInt(nMatch[1], 10) : 0;
+          const nps = npsMatch ? parseInt(npsMatch[1], 10) : 0;
+          if (d >= maxDepth) maxDepth = d;
+          if (nodes > totalNodes) totalNodes = nodes;
+          if (nps > 0) lastNps = nps;
+          let scoreSideCp = 0, mate = null;
+          if (mateMatch) {
+            mate = parseInt(mateMatch[1], 10);
+            scoreSideCp = mate === 0 ? (isInCheck(s.board, s.turn) ? -MATE_SCORE : 0) : (mate > 0 ? (MATE_SCORE - Math.abs(mate)) : (-MATE_SCORE + Math.abs(mate)));
+            hasScore = true;
+          } else if (cpMatch) {
+            scoreSideCp = parseInt(cpMatch[1], 10);
+            hasScore = true;
+          }
+          const evalWhite = scoreSideCp * whiteSign;
+          const pv = pvMatch[1].trim().split(/\s+/);
+          const prev = linesMap.get(mp);
+          if (!prev || d >= prev.depth) {
+            linesMap.set(mp, { multiPv: mp, depth: d, scoreSideCp, evalWhite, mate, move: pv[0], pv });
+          }
+        } else if (line.startsWith('bestmove ')) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          slot.handler = null;
+          const bm = line.split(/\s+/)[1];
+          const bestMove = (bm && bm !== '(none)') ? bm : null;
+          const lines = [...linesMap.values()].sort((a, b) => a.multiPv - b.multiPv);
+          const top = lines[0] || { evalWhite: 0, mate: null, pv: bestMove ? [bestMove] : [], depth: maxDepth };
+          resolve({
+            engine: slot.name || sfEngineName, bestMove, evalWhite: top.evalWhite, mate: top.mate,
+            depth: top.depth || maxDepth, nodes: totalNodes, nps: lastNps, pv: top.pv || [], lines,
+            noScore: !hasScore
+          });
+        }
+      };
+
+      try {
+        if (useDepthWithCap) slot.worker.postMessage(`go depth ${depth} movetime ${Math.min(12000, Math.round(movetime))}`);
+        else if (movetime > 0) slot.worker.postMessage(`go movetime ${Math.min(12000, Math.round(movetime))}`);
+        else slot.worker.postMessage(`go depth ${depth}`);
+      } catch (err) {
+        settled = true;
+        clearTimeout(timer);
+        slot.handler = null;
         reject(err);
       }
     });
@@ -3112,87 +3261,14 @@
     if (sfWorkerBusy || !sfWorkerQueue.length || !sfWorker) return;
     sfWorkerBusy = true;
     const { s, opts, resolve, reject } = sfWorkerQueue.shift();
-    const fen = stateToFEN(s);
-    const whiteSign = s.turn === 'w' ? 1 : -1;
-    const pvCount = Math.max(1, Math.min(4, parseInt(opts.multiPv, 10) || 1));
-    const elo = parseInt(opts.elo, 10) || 0;
-    const depth = Math.max(1, Math.min(22, parseInt(opts.depth, 10) || 14));
-    const movetime = parseInt(opts.movetime, 10) || 0;
-
-    if (elo >= 1320 && elo <= 3190) {
-      sfWorker.postMessage('setoption name UCI_LimitStrength value true');
-      sfWorker.postMessage(`setoption name UCI_Elo value ${Math.round(elo)}`);
-    } else {
-      sfWorker.postMessage('setoption name UCI_LimitStrength value false');
-    }
-    sfWorker.postMessage(`setoption name MultiPV value ${pvCount}`);
-    sfWorker.postMessage(`position fen ${fen}`);
-
-    const linesMap = new Map();
-    let maxDepth = 0, totalNodes = 0, lastNps = 0, settled = false;
-    const timer = setTimeout(() => {
-      if (!settled) sfWorker.postMessage('stop');
-    }, Math.max(4000, (movetime || 2500) + 10000));
-
-    sfWorkerLineHandler = (line) => {
-      if (line.startsWith('info ') && line.includes(' pv ')) {
-        const dMatch = line.match(/\bdepth (\d+)/);
-        const mpMatch = line.match(/\bmultipv (\d+)/);
-        const nMatch = line.match(/\bnodes (\d+)/);
-        const npsMatch = line.match(/\bnps (\d+)/);
-        const cpMatch = line.match(/\bscore cp (-?\d+)/);
-        const mateMatch = line.match(/\bscore mate (-?\d+)/);
-        const pvMatch = line.match(/\bpv (.+)$/);
-        if (!pvMatch) return;
-        const d = dMatch ? parseInt(dMatch[1], 10) : 0;
-        const mp = mpMatch ? parseInt(mpMatch[1], 10) : 1;
-        const nodes = nMatch ? parseInt(nMatch[1], 10) : 0;
-        const nps = npsMatch ? parseInt(npsMatch[1], 10) : 0;
-        if (d >= maxDepth) maxDepth = d;
-        if (nodes > totalNodes) totalNodes = nodes;
-        if (nps > 0) lastNps = nps;
-        let scoreSideCp = 0, mate = null;
-        if (mateMatch) {
-          mate = parseInt(mateMatch[1], 10);
-          scoreSideCp = mate > 0 ? (30000 - mate) : (-30000 - mate);
-        } else if (cpMatch) {
-          scoreSideCp = parseInt(cpMatch[1], 10);
-        }
-        const evalWhite = scoreSideCp * whiteSign;
-        const pv = pvMatch[1].trim().split(/\s+/);
-        const prev = linesMap.get(mp);
-        if (!prev || d >= prev.depth) {
-          linesMap.set(mp, { multiPv: mp, depth: d, scoreSideCp, evalWhite, mate, move: pv[0], pv });
-        }
-      } else if (line.startsWith('bestmove ')) {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        sfWorkerLineHandler = null;
-        const bm = line.split(/\s+/)[1];
-        const bestMove = (bm && bm !== '(none)') ? bm : null;
-        const lines = [...linesMap.values()].sort((a, b) => a.multiPv - b.multiPv);
-        const top = lines[0] || { evalWhite: 0, mate: null, pv: bestMove ? [bestMove] : [], depth: maxDepth };
+    const slot = { worker: sfWorker, name: sfEngineName, set handler(fn) { sfWorkerLineHandler = fn; }, get handler() { return sfWorkerLineHandler; } };
+    runSfOnSlot(slot, s, opts)
+      .then(resolve)
+      .catch(reject)
+      .finally(() => {
         sfWorkerBusy = false;
-        resolve({
-          engine: sfEngineName, bestMove, evalWhite: top.evalWhite, mate: top.mate,
-          depth: top.depth || maxDepth, nodes: totalNodes, nps: lastNps, pv: top.pv || [], lines
-        });
         drainSfWasmQueue();
-      }
-    };
-
-    try {
-      if (movetime > 0) sfWorker.postMessage(`go movetime ${Math.min(12000, Math.round(movetime))}`);
-      else sfWorker.postMessage(`go depth ${depth}`);
-    } catch (err) {
-      settled = true;
-      clearTimeout(timer);
-      sfWorkerLineHandler = null;
-      sfWorkerBusy = false;
-      reject(err);
-      drainSfWasmQueue();
-    }
+      });
   }
 
   async function sfAnalyze(s, opts = {}) {
@@ -3206,6 +3282,7 @@
         fen: stateToFEN(s),
         depth: opts.depth || 12,
         movetime: opts.movetime || 0,
+        depthCap: !!opts.depthCap,
         multiPv: opts.multiPv || 1,
         elo: opts.elo || 0
       })
@@ -4082,11 +4159,15 @@
 
   const anTimeGraph = document.getElementById('anTimeGraph');
 
-  function estimateGameRating(acc, acpl) {
-    // Transparent accuracy/ACPL-based game performance estimate (clamped 400–2850)
-    const fromAcc = 400 + Math.pow(Math.max(0, Math.min(100, acc)) / 100, 1.55) * 2350;
-    const fromAcpl = 2650 - Math.min(2000, acpl * 11);
-    return Math.round(Math.max(400, Math.min(2850, (fromAcc * 0.65 + fromAcpl * 0.35) / 10)) * 10);
+  function estimateGameRating(acc, acpl, blunderCount = 0) {
+    // Calibrated accuracy + ACPL + blunder penalty game rating (clamped 400–2900)
+    const a = Math.max(0, Math.min(100, Number(acc) || 0));
+    const c = Math.max(0, Math.min(400, Number(acpl) || 0));
+    const fromAcc = 400 + Math.pow(a / 100, 1.9) * 2450;
+    const fromAcpl = 2780 - Math.min(2200, c * 15);
+    const penalty = Math.min(350, (blunderCount || 0) * 65);
+    const raw = (fromAcc * 0.65 + fromAcpl * 0.35) - penalty;
+    return Math.round(Math.max(400, Math.min(2900, raw)) / 10) * 10;
   }
 
   function renderEvalGraph() {
@@ -4278,7 +4359,7 @@
     }
   }
 
-  function runSingleGameReview(parsedGame, depth = 4) {
+  async function runSingleGameReview(parsedGame, depth = 14) {
     const statusEl = document.getElementById('anStatus');
     const progWrap = document.getElementById('anProgressWrap');
     const progBar = document.getElementById('anProgressBar');
@@ -4291,124 +4372,201 @@
       return;
     }
 
+    const myToken = ++sfAnalysisCancelToken;
     anGame = parsedGame;
     anItems = [];
     anFlipped = false;
     statusEl.classList.add('hidden');
     progWrap.classList.remove('hidden');
     resultsEl.classList.add('hidden');
+    progBar.style.width = '0%';
+    progPct.textContent = '0%';
+    progText.textContent = 'Preparing fast engine analysis…';
     resetAnChatGreeting();
 
     const total = parsedGame.moves.length;
-    const perPlyTime = depth >= 6 ? 1200 : depth === 5 ? 700 : depth === 4 ? 380 : 180;
-    let idx = 0;
+    const states = [parsedGame.moves[0].stateBefore, ...parsedGame.moves.map(m => m.stateAfter)];
+    const posEvals = new Array(states.length).fill(null);
+    const legalCounts = states.map(st => generateLegalMoves(st).length);
+
+    // Terminal positions (0ms exact eval)
+    for (let i = 0; i < states.length; i++) {
+      if (legalCounts[i] === 0) {
+        const mateEval = isInCheck(states[i].board, states[i].turn)
+          ? (states[i].turn === 'w' ? -MATE_SCORE : MATE_SCORE)
+          : 0;
+        posEvals[i] = { evalWhite: mateEval, move: null, san: '', pv: [], top: [], depth: 0 };
+      }
+    }
+
+    // Build work queue: only evaluate non-terminal positions (single pass: N+1 instead of 2N!)
+    const workIndices = [];
+    for (let i = 0; i < states.length; i++) {
+      if (!posEvals[i]) workIndices.push(i);
+    }
+
+    const sfDepth = Math.max(12, Math.min(20, depth));
+    // Smart time caps paired with `go depth D movetime MAX_MS` so quiet/endgame positions finish immediately
+    const sfTimeCap = sfDepth >= 20 ? 5500 : sfDepth >= 18 ? 3200 : sfDepth >= 16 ? 1800 : sfDepth >= 14 ? 900 : 500;
+    const tStart = performance.now();
+    let doneCount = 0;
+    let avgDepthSum = 0, avgDepthCnt = 0;
+    const poolWorkersToClose = [];
+
+    const updateProgress = (extraLabel = '') => {
+      const pct = Math.min(100, Math.round((doneCount / Math.max(1, workIndices.length)) * 100));
+      const elapsed = Math.max(0.1, (performance.now() - tStart) / 1000);
+      const rate = doneCount / elapsed;
+      const eta = rate > 0 ? Math.max(0, Math.round((workIndices.length - doneCount) / rate)) : 0;
+      progBar.style.width = pct + '%';
+      progPct.textContent = pct + '%';
+      progText.textContent = `Analyzing ${doneCount}/${workIndices.length} positions${extraLabel ? ` (${extraLabel})` : ''} · ~${eta}s left`;
+    };
+
+    try {
+      if (sfAvailable && sfMode === 'wasm') {
+        // Spawn parallel Stockfish WASM pool (2-3 workers, no SharedArrayBuffer required)
+        const poolSize = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) >= 4 ? 3 : 2));
+        progText.textContent = `Starting ${poolSize} parallel Stockfish workers (depth ${sfDepth})…`;
+        const slots = [];
+        const created = await Promise.allSettled(Array.from({ length: poolSize }, () => createSfWasmWorker(24)));
+        for (const r of created) {
+          if (r.status === 'fulfilled') {
+            slots.push(r.value);
+            poolWorkersToClose.push(r.value.worker);
+          }
+        }
+        if (!slots.length) throw new Error('No WASM worker available');
+
+        let nextPtr = 0;
+        const workerLoop = async (slot) => {
+          while (nextPtr < workIndices.length && myToken === sfAnalysisCancelToken) {
+            const i = workIndices[nextPtr++];
+            const st = states[i];
+            // Single legal move: skip engine search, we'll inherit eval from i+1 during grading
+            if (legalCounts[i] === 1 && i < states.length - 1) {
+              const onlyMv = generateLegalMoves(st)[0];
+              posEvals[i] = {
+                evalWhite: null,
+                move: onlyMv,
+                san: onlyMv ? moveToSAN(st, onlyMv, [onlyMv]) : '',
+                pv: onlyMv ? [moveToSAN(st, onlyMv, [onlyMv])] : [],
+                top: [],
+                depth: sfDepth,
+                forcedOnly: true
+              };
+              doneCount++;
+              updateProgress(`depth ${sfDepth}`);
+              continue;
+            }
+            try {
+              const res = await runSfOnSlot(slot, st, { depth: sfDepth, multiPv: 1, movetime: sfTimeCap, depthCap: true });
+              const legal = generateLegalMoves(st);
+              const bMv = uciToMoveObj(st, res.bestMove);
+              posEvals[i] = {
+                evalWhite: res.noScore ? null : res.evalWhite,
+                move: bMv,
+                san: bMv ? moveToSAN(st, bMv, legal) : '',
+                pv: pvUciToSan(st, res.pv),
+                top: (res.lines || []).map(ln => ({ move: uciToMoveObj(st, ln.move), scoreCp: ln.scoreSideCp, evalWhite: ln.evalWhite })).filter(x => x.move),
+                depth: res.depth || sfDepth
+              };
+              avgDepthSum += res.depth || sfDepth;
+              avgDepthCnt++;
+            } catch (_) {
+              posEvals[i] = null;
+            }
+            doneCount++;
+            updateProgress(`depth ${avgDepthCnt ? Math.round(avgDepthSum / avgDepthCnt) : sfDepth}`);
+          }
+        };
+        await Promise.all(slots.map(s => workerLoop(s)));
+      } else if (sfAvailable && sfMode === 'server') {
+        for (const i of workIndices) {
+          if (myToken !== sfAnalysisCancelToken) break;
+          const st = states[i];
+          if (legalCounts[i] === 1 && i < states.length - 1) {
+            const onlyMv = generateLegalMoves(st)[0];
+            posEvals[i] = { evalWhite: null, move: onlyMv, san: onlyMv ? moveToSAN(st, onlyMv, [onlyMv]) : '', pv: [], top: [], depth: sfDepth, forcedOnly: true };
+            doneCount++;
+            updateProgress(`depth ${sfDepth}`);
+            continue;
+          }
+          try {
+            const res = await sfAnalyze(st, { depth: sfDepth, multiPv: 1, movetime: sfTimeCap, depthCap: true });
+            const legal = generateLegalMoves(st);
+            const bMv = uciToMoveObj(st, res.bestMove);
+            posEvals[i] = {
+              evalWhite: res.noScore ? null : res.evalWhite,
+              move: bMv,
+              san: bMv ? moveToSAN(st, bMv, legal) : '',
+              pv: pvUciToSan(st, res.pv),
+              top: (res.lines || []).map(ln => ({ move: uciToMoveObj(st, ln.move), scoreCp: ln.scoreSideCp, evalWhite: ln.evalWhite })).filter(x => x.move),
+              depth: res.depth || sfDepth
+            };
+            avgDepthSum += res.depth || sfDepth;
+            avgDepthCnt++;
+          } catch (_) {
+            posEvals[i] = null;
+          }
+          doneCount++;
+          updateProgress(`depth ${avgDepthCnt ? Math.round(avgDepthSum / avgDepthCnt) : sfDepth}`);
+        }
+      } else {
+        // Offline JS fallback (single-pass)
+        const jsDepth = Math.min(4, depth);
+        const perPly = jsDepth >= 4 ? 320 : 160;
+        for (const i of workIndices) {
+          if (myToken !== sfAnalysisCancelToken) break;
+          const st = states[i];
+          const legal = generateLegalMoves(st);
+          const res = analyzeTopMoves(st, jsDepth, perPly);
+          posEvals[i] = {
+            evalWhite: res.evalWhite,
+            move: res.move,
+            san: res.move ? moveToSAN(st, res.move, legal) : '',
+            pv: res.pv || [],
+            top: res.top || [],
+            depth: res.depth
+          };
+          doneCount++;
+          updateProgress(`depth ${res.depth}`);
+          await new Promise(r => setTimeout(r, 4));
+        }
+      }
+    } finally {
+      poolWorkersToClose.forEach(w => { try { w.terminate(); } catch (_) {} });
+    }
+
+    if (myToken !== sfAnalysisCancelToken) {
+      progWrap.classList.add('hidden');
+      showInlineStatus(statusEl, 'Analysis cancelled.', 'warn');
+      return;
+    }
+
+    // Backfill any forced-only / missing evalWhite from the next valid position (keeps eval 100% continuous!)
+    for (let i = posEvals.length - 2; i >= 0; i--) {
+      if (posEvals[i] && posEvals[i].evalWhite === null && posEvals[i + 1] && posEvals[i + 1].evalWhite !== null) {
+        posEvals[i].evalWhite = posEvals[i + 1].evalWhite;
+      }
+    }
+    for (let i = 0; i < posEvals.length; i++) {
+      if (!posEvals[i] || posEvals[i].evalWhite === null) {
+        const fallbackPrev = (i > 0 && posEvals[i - 1] && posEvals[i - 1].evalWhite !== null) ? posEvals[i - 1].evalWhite : 0;
+        posEvals[i] = { evalWhite: fallbackPrev, move: null, san: '', pv: [], top: [], depth: 0 };
+      }
+    }
 
     const wAccs = [], bAccs = [];
     const wLosses = [], bLosses = [];
     const phaseAcc = { opening: [], middlegame: [], endgame: [] };
     const wCnt = { br: 0, gr: 0, mi: 0, bl: 0 }, bCnt = { br: 0, gr: 0, mi: 0, bl: 0 };
 
-    async function step() {
-      if (idx >= total) {
-        progWrap.classList.add('hidden');
-        resultsEl.classList.remove('hidden');
-
-        const wAvg = wAccs.length ? Math.round(wAccs.reduce((a, b) => a + b, 0) / wAccs.length) : 0;
-        const bAvg = bAccs.length ? Math.round(bAccs.reduce((a, b) => a + b, 0) / bAccs.length) : 0;
-        const wAcpl = wLosses.length ? Math.round(wLosses.reduce((a, b) => a + b, 0) / wLosses.length) : 0;
-        const bAcpl = bLosses.length ? Math.round(bLosses.reduce((a, b) => a + b, 0) / bLosses.length) : 0;
-        const wEst = estimateGameRating(wAvg, wAcpl);
-        const bEst = estimateGameRating(bAvg, bAcpl);
-
-        document.getElementById('anPlayersBot').textContent = `${parsedGame.white}${parsedGame.whiteElo ? ` (${parsedGame.whiteElo})` : ''}`;
-        document.getElementById('anPlayersTop').textContent = `${parsedGame.black}${parsedGame.blackElo ? ` (${parsedGame.blackElo})` : ''}`;
-        document.getElementById('anWhiteAcc').textContent = `${wAvg}% · ~${wEst}`;
-        document.getElementById('anBlackAcc').textContent = `${bAvg}% · ~${bEst}`;
-        document.getElementById('anWhiteAccCard').textContent = `${wAvg}%`;
-        document.getElementById('anBlackAccCard').textContent = `${bAvg}%`;
-        document.getElementById('anWhiteGameRating').textContent = `~${wEst}`;
-        document.getElementById('anBlackGameRating').textContent = `~${bEst}`;
-        document.getElementById('anWhiteAcpl').textContent = `ACPL: ${wAcpl} cp`;
-        document.getElementById('anBlackAcpl').textContent = `ACPL: ${bAcpl} cp`;
-        document.getElementById('anWhiteBreakdown').textContent = `${wCnt.br + wCnt.gr} !! / ! · ${wCnt.mi} miss · ${wCnt.bl} ??`;
-        document.getElementById('anBlackBreakdown').textContent = `${bCnt.br + bCnt.gr} !! / ! · ${bCnt.mi} miss · ${bCnt.bl} ??`;
-        document.getElementById('anGameMeta').textContent = `${parsedGame.openingName} · ${parsedGame.result}`;
-
-        const avgP = arr => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) + '%' : '—';
-        document.getElementById('anPhaseSummary').innerHTML = [
-          { l: 'Opening', v: avgP(phaseAcc.opening) },
-          { l: 'Middlegame', v: avgP(phaseAcc.middlegame) },
-          { l: 'Endgame', v: avgP(phaseAcc.endgame) }
-        ].map(p => `<div class="rounded bg-[var(--background)] border border-[var(--border)] py-1"><div class="text-[var(--muted-foreground)]">${p.l}</div><div class="font-mono font-bold text-xs">${p.v}</div></div>`).join('');
-
-        renderAnalyzeMoveList();
-        showAnalyzePly(Math.min(1, anItems.length));
-        return;
-      }
-
+    for (let idx = 0; idx < total; idx++) {
       const mvObj = parsedGame.moves[idx];
       const col = mvObj.stateBefore.turn;
-      const sign = col === 'w' ? 1 : -1;
-      const beforeLegal = generateLegalMoves(mvObj.stateBefore);
-      let before = null, afterEvalRes = null, usedDepth = depth;
-
-      if (sfAvailable) {
-        const sfDepth = Math.max(12, Math.min(20, depth));
-        const sfTime = sfDepth >= 20 ? 12000 : sfDepth >= 18 ? 6000 : sfDepth >= 16 ? 3000 : sfDepth >= 14 ? 1200 : 600;
-        try {
-          const bSf = await sfAnalyze(mvObj.stateBefore, { depth: sfDepth, multiPv: 2, movetime: sfTime });
-          const bMv = uciToMoveObj(mvObj.stateBefore, bSf.bestMove);
-          before = {
-            move: bMv,
-            evalWhite: bSf.evalWhite,
-            san: bMv ? moveToSAN(mvObj.stateBefore, bMv, beforeLegal) : '',
-            pv: pvUciToSan(mvObj.stateBefore, bSf.pv),
-            top: (bSf.lines || []).map(ln => ({
-              move: uciToMoveObj(mvObj.stateBefore, ln.move),
-              scoreCp: ln.scoreSideCp,
-              evalWhite: ln.evalWhite
-            })).filter(x => x.move)
-          };
-          usedDepth = bSf.depth;
-          if (generateLegalMoves(mvObj.stateAfter).length === 0) {
-            afterEvalRes = { evalWhite: isInCheck(mvObj.stateAfter.board, mvObj.stateAfter.turn) ? (mvObj.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0, move: null, pv: [], top: [] };
-          } else {
-            const aSf = await sfAnalyze(mvObj.stateAfter, { depth: Math.max(8, sfDepth - 1), multiPv: 1, movetime: Math.round(sfTime * 0.8) });
-            afterEvalRes = {
-              evalWhite: aSf.evalWhite,
-              move: uciToMoveObj(mvObj.stateAfter, aSf.bestMove),
-              pv: pvUciToSan(mvObj.stateAfter, aSf.pv),
-              top: []
-            };
-          }
-        } catch (_) {}
-      }
-
-      if (!before || !afterEvalRes) {
-        // Offline JS engine exact same-horizon fallback
-        const jsDepth = Math.min(4, depth);
-        const beforeRes = analyzeTopMoves(mvObj.stateBefore, jsDepth, Math.min(400, perPlyTime));
-        before = {
-          move: beforeRes.move,
-          evalWhite: beforeRes.evalWhite,
-          san: beforeRes.move ? moveToSAN(mvObj.stateBefore, beforeRes.move, beforeLegal) : '',
-          pv: beforeRes.pv || [],
-          top: beforeRes.top || []
-        };
-        usedDepth = beforeRes.depth;
-        const mKey = moveKey(mvObj.move);
-        const playedEntry = beforeRes.scoredMoves.find(sm => moveKey(sm.move) === mKey);
-        if (generateLegalMoves(mvObj.stateAfter).length === 0) {
-          afterEvalRes = { evalWhite: isInCheck(mvObj.stateAfter.board, mvObj.stateAfter.turn) ? (mvObj.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0, move: null, pv: [], top: [] };
-        } else if (playedEntry) {
-          const quickRef = searchBestMove(mvObj.stateAfter, Math.max(1, beforeRes.depth - 1), 0, Math.round(perPlyTime * 0.4));
-          afterEvalRes = { evalWhite: playedEntry.score * sign, move: quickRef.move, pv: quickRef.pv || [], top: [] };
-        } else {
-          afterEvalRes = analyzeTopMoves(mvObj.stateAfter, Math.max(1, beforeRes.depth - 1), Math.round(perPlyTime * 0.6));
-        }
-      }
-
-      const beforeRes = { depth: usedDepth };
+      const before = posEvals[idx];
+      const afterEvalRes = posEvals[idx + 1];
       const cd = analyzeMoveQuality(mvObj.stateBefore, mvObj.move, mvObj.stateAfter, before, afterEvalRes, mvObj.san, idx + 1);
       const moveNum = Math.floor(idx / 2) + 1;
       if (moveNum <= 10) phaseAcc.opening.push(cd.moveAcc);
@@ -4430,19 +4588,49 @@
       }
 
       anItems.push({ ...mvObj, evalWhite: afterEvalRes.evalWhite, coachData: cd, col });
-
-      idx++;
-      const pct = Math.round((idx / total) * 100);
-      progBar.style.width = pct + '%';
-      progPct.textContent = pct + '%';
-      progText.textContent = `Analyzing move ${Math.ceil(idx / 2)}/${Math.ceil(total / 2)} (${mvObj.san}) at depth ${beforeRes.depth}…`;
-      setTimeout(step, 8);
     }
 
-    setTimeout(step, 20);
+    const totalSec = ((performance.now() - tStart) / 1000).toFixed(1);
+    progWrap.classList.add('hidden');
+    resultsEl.classList.remove('hidden');
+
+    const wAvg = wAccs.length ? Math.round(wAccs.reduce((a, b) => a + b, 0) / wAccs.length) : 0;
+    const bAvg = bAccs.length ? Math.round(bAccs.reduce((a, b) => a + b, 0) / bAccs.length) : 0;
+    const wAcpl = wLosses.length ? Math.round(wLosses.reduce((a, b) => a + b, 0) / wLosses.length) : 0;
+    const bAcpl = bLosses.length ? Math.round(bLosses.reduce((a, b) => a + b, 0) / bLosses.length) : 0;
+    const wEst = estimateGameRating(wAvg, wAcpl, wCnt.bl);
+    const bEst = estimateGameRating(bAvg, bAcpl, bCnt.bl);
+
+    document.getElementById('anPlayersBot').textContent = `${parsedGame.white}${parsedGame.whiteElo ? ` (${parsedGame.whiteElo})` : ''}`;
+    document.getElementById('anPlayersTop').textContent = `${parsedGame.black}${parsedGame.blackElo ? ` (${parsedGame.blackElo})` : ''}`;
+    document.getElementById('anWhiteAcc').textContent = `${wAvg}% · ~${wEst}`;
+    document.getElementById('anBlackAcc').textContent = `${bAvg}% · ~${bEst}`;
+    document.getElementById('anWhiteAccCard').textContent = `${wAvg}%`;
+    document.getElementById('anBlackAccCard').textContent = `${bAvg}%`;
+    document.getElementById('anWhiteGameRating').textContent = `~${wEst}`;
+    document.getElementById('anBlackGameRating').textContent = `~${bEst}`;
+    document.getElementById('anWhiteAcpl').textContent = `ACPL: ${wAcpl} cp`;
+    document.getElementById('anBlackAcpl').textContent = `ACPL: ${bAcpl} cp`;
+    document.getElementById('anWhiteBreakdown').textContent = `${wCnt.br + wCnt.gr} !! / ! · ${wCnt.mi} miss · ${wCnt.bl} ??`;
+    document.getElementById('anBlackBreakdown').textContent = `${bCnt.br + bCnt.gr} !! / ! · ${bCnt.mi} miss · ${bCnt.bl} ??`;
+    document.getElementById('anGameMeta').textContent = `${parsedGame.openingName} · ${parsedGame.result} · ${totalSec}s`;
+
+    const avgP = arr => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) + '%' : '—';
+    document.getElementById('anPhaseSummary').innerHTML = [
+      { l: 'Opening', v: avgP(phaseAcc.opening) },
+      { l: 'Middlegame', v: avgP(phaseAcc.middlegame) },
+      { l: 'Endgame', v: avgP(phaseAcc.endgame) }
+    ].map(p => `<div class="rounded bg-[var(--background)] border border-[var(--border)] py-1"><div class="text-[var(--muted-foreground)]">${p.l}</div><div class="font-mono font-bold text-xs">${p.v}</div></div>`).join('');
+
+    renderAnalyzeMoveList();
+    showAnalyzePly(Math.min(1, anItems.length));
   }
 
   // Analyze Game UI listeners
+  document.getElementById('anCancelBtn').addEventListener('click', () => {
+    sfAnalysisCancelToken++;
+  });
+
   document.getElementById('anLoadDemoBtn').addEventListener('click', () => {
     document.getElementById('anPgnInput').value = SAMPLE_SINGLE_PGN;
     showInlineStatus(document.getElementById('anStatus'), 'Loaded sample Italian Game PGN with clock timestamps. Click <strong>Analyze Game</strong> to view full report &amp; time graph.', 'info');
@@ -5007,11 +5195,17 @@
         if (afterCp < minEvalForPlayer) minEvalForPlayer = afterCp;
         if (afterCp > maxEvalForPlayer) maxEvalForPlayer = afterCp;
 
-        const loss = Math.max(0, Math.min(1200, beforeCp - afterCp));
-        totalCpLoss += loss;
+        const beforeWin = evalToWinPct(beforeCp);
+        const afterWin = evalToWinPct(afterCp);
+        const allowedMate = afterCp <= -MATE_SCORE + 100 && beforeCp > -MATE_SCORE + 100;
+        const winDrop = (beforeCp >= MATE_SCORE - 100 && afterCp >= MATE_SCORE - 100) ? 0 : Math.max(0, beforeWin - afterWin);
+        const loss = (beforeCp >= MATE_SCORE - 100 && afterCp >= MATE_SCORE - 100)
+          ? 0
+          : Math.max(0, Math.min(1200, beforeCp - afterCp));
+        totalCpLoss += (beforeCp >= MATE_SCORE - 100 && afterCp >= 450) ? Math.min(loss, 80) : loss;
         totalMovesAnalyzed++;
 
-        const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * (loss / 10)) - 3.1669));
+        const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * winDrop) - 3.1669));
         gAccs.push(acc);
         allAccs.push(acc);
 
@@ -5020,15 +5214,15 @@
         else phaseAcc.endgame.push(acc);
 
         let kind = '';
-        if (loss <= 38) qualityCounts.best++;
-        else if (loss <= 85) qualityCounts.good++;
-        else if (afterCp <= -MATE_SCORE + 50 || loss >= 260) {
+        if (winDrop <= 2.5) qualityCounts.best++;
+        else if (winDrop <= 5.5 && !allowedMate) qualityCounts.good++;
+        else if (allowedMate || winDrop >= 22 || (loss >= 260 && afterCp < 350)) {
           qualityCounts.blunder++; totalBlunders++; gBlund++; kind = 'Blunder';
           if (firstErrThisGame === null) firstErrThisGame = moveNum;
-        } else if (beforeCp >= 200 && loss >= 120 && afterCp <= 130) {
+        } else if (beforeWin >= 75 && winDrop >= 14 && afterCp <= 180) {
           qualityCounts.miss++; totalMisses++; kind = 'Miss';
           if (firstErrThisGame === null) firstErrThisGame = moveNum;
-        } else if (loss <= 150) {
+        } else if (winDrop < 12) {
           qualityCounts.inacc++; totalInacc++;
         } else {
           qualityCounts.mistake++; totalMistakes++; kind = 'Mistake';

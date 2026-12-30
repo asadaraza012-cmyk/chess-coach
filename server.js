@@ -50,7 +50,7 @@ class StockfishEngine {
 
     this.send('uci');
     this.send(`setoption name Threads value ${THREADS}`);
-    this.send('setoption name Hash value 64');
+    this.send('setoption name Hash value 192');
     this.send('setoption name Use NNUE value true');
     this.send('isready');
     this.ready = true;
@@ -84,7 +84,7 @@ class StockfishEngine {
     }
   }
 
-  analyze({ fen, depth = 14, movetime = 0, multiPv = 1, elo = 0 }) {
+  analyze({ fen, depth = 14, movetime = 0, depthCap = false, multiPv = 1, elo = 0 }) {
     return this.enqueue(() => new Promise((resolve, reject) => {
       if (!this.proc) this.start();
       const sideToMove = (fen.split(' ')[1] || 'w');
@@ -105,10 +105,11 @@ class StockfishEngine {
       let totalNodes = 0;
       let lastNps = 0;
       let settled = false;
+      let hasScore = false;
 
       const timer = setTimeout(() => {
         if (!settled) this.send('stop');
-      }, Math.max(5000, (movetime || 3000) + 12000));
+      }, Math.max(4000, (movetime || 3000) + 8000));
 
       this.lineHandler = (line) => {
         if (line.startsWith('info ') && line.includes(' pv ')) {
@@ -133,9 +134,11 @@ class StockfishEngine {
           let mate = null;
           if (mateMatch) {
             mate = parseInt(mateMatch[1], 10);
-            scoreSideCp = mate > 0 ? (30000 - mate) : (-30000 - mate);
+            scoreSideCp = mate === 0 ? -30000 : (mate > 0 ? (30000 - Math.abs(mate)) : (-30000 + Math.abs(mate)));
+            hasScore = true;
           } else if (cpMatch) {
             scoreSideCp = parseInt(cpMatch[1], 10);
+            hasScore = true;
           }
           const evalWhite = scoreSideCp * whiteSign;
           const pv = pvMatch[1].trim().split(/\s+/);
@@ -161,15 +164,20 @@ class StockfishEngine {
             nodes: totalNodes,
             nps: lastNps,
             pv: top.pv || [],
-            lines
+            lines,
+            noScore: !hasScore
           });
         }
       };
 
-      if (movetime && movetime > 0) {
-        this.send(`go movetime ${Math.min(8000, Math.round(movetime))}`);
+      const safeDepth = Math.max(1, Math.min(22, Math.round(depth)));
+      const safeTime = Math.min(12000, Math.round(movetime || 0));
+      if (depthCap && safeTime > 0) {
+        this.send(`go depth ${safeDepth} movetime ${safeTime}`);
+      } else if (safeTime > 0) {
+        this.send(`go movetime ${safeTime}`);
       } else {
-        this.send(`go depth ${Math.max(1, Math.min(22, Math.round(depth)))}`);
+        this.send(`go depth ${safeDepth}`);
       }
     }));
   }
