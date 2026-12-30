@@ -2314,10 +2314,14 @@
     return explainWhyBestMove(s, m, san, pv);
   }
 
-  // Parse a candidate move from user text (e.g. "I want to play Nf3" or "should I play e2e4?")
+  // Parse a candidate move from user text (e.g. "I want to play qd3", "Nf3", "qxd5", "e2e4")
   function parseMoveFromText(text, s) {
     const legal = generateLegalMoves(s);
-    const sanMap = legal.map(mv => ({ mv, san: moveToSAN(s, mv, legal), clean: moveToSAN(s, mv, legal).replace(/[+#!?]/g, '') }));
+    const sanMap = legal.map(mv => {
+      const san = moveToSAN(s, mv, legal);
+      const clean = san.replace(/[+#!?]/g, '');
+      return { mv, san, clean, noX: clean.replace(/x/g, '').toLowerCase() };
+    });
     const tokens = text.split(/[^a-zA-Z0-9=-]+/).filter(Boolean);
     for (const raw of tokens) {
       if (raw.length < 2 || raw.length > 7) continue;
@@ -2330,20 +2334,39 @@
         const hit = sanMap.find(x => x.clean === 'O-O');
         if (hit) return hit;
       }
-      // Exact SAN match (case-sensitive preferred, fallback insensitive for piece pawns)
+      // 1. Exact SAN match (case-sensitive preferred so b3 != B3 if ever ambiguous)
       let hit = sanMap.find(x => x.clean === raw);
       if (hit) return hit;
-      // Lowercase check for e4 / d5 / exd5 etc.
-      hit = sanMap.find(x => x.clean.toLowerCase() === raw.toLowerCase());
-      if (hit && /^[abcdefgh]/.test(hit.clean)) return hit;
-      // UCI match e.g. e2e4 / g1f3
+      // 2. Case-insensitive SAN match for ALL moves (fixes mobile lowercase e.g. "qd3", "nf3", "bc4", "qxd5")
+      const low = raw.toLowerCase();
+      hit = sanMap.find(x => x.clean.toLowerCase() === low);
+      if (hit) return hit;
+      // 3. Relaxed capture match (e.g. user types "qd3" when the legal move is "Qxd3")
+      if (/^[kqrbn][a-h]?[1-8]?[a-h][1-8](?:=[qrbn])?$/i.test(raw) || /^[a-h][a-h][1-8](?:=[qrbn])?$/i.test(raw)) {
+        const lowNoX = low.replace(/x/g, '');
+        hit = sanMap.find(x => x.noX === lowNoX);
+        if (hit) return hit;
+      }
+      // 4. UCI match e.g. e2e4 / g1f3
       if (/^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(raw)) {
-        const u = raw.toLowerCase();
+        const u = low;
         const fc = FILES.indexOf(u[0]), fr = RANKS.indexOf(u[1]);
         const tc = FILES.indexOf(u[2]), tr = RANKS.indexOf(u[3]);
         const pr = u[4] ? u[4].toUpperCase() : undefined;
         const found = legal.find(m => m.fr === fr && m.fc === fc && m.tr === tr && m.tc === tc && (m.promo || undefined) === pr);
         if (found) return { mv: found, san: moveToSAN(s, found, legal) };
+      }
+    }
+    return null;
+  }
+
+  // Detect if the user explicitly tried to propose a move that is illegal in the current position
+  function detectIllegalMoveMention(text, s) {
+    if (!/\b(play|move|try|about|want to|can i|should i|what if|go)\b/i.test(text)) return null;
+    const tokens = text.split(/[^a-zA-Z0-9=-]+/).filter(Boolean);
+    for (const raw of tokens) {
+      if (/^(?:[KQRBNkqrbn]x?[a-h][1-8]|[a-h]x?[a-h]?[1-8]|[oO0]-[oO0](?:-[oO0])?)$/.test(raw)) {
+        return raw.replace(/^[kqrbn]/, ch => ch.toUpperCase());
       }
     }
     return null;
@@ -2737,6 +2760,16 @@
         arrowMove: bestMove,
         refuteMove: afterRes.move
       });
+    } else {
+      const illegalMove = detectIllegalMoveMention(q, s);
+      if (illegalMove) {
+        return finish('candidate_illegal', {
+          verdict: `${illegalMove}: Illegal`,
+          verdictClass: 'bg-rose-500/15 text-rose-400 border-rose-500/40',
+          body: `<p><strong>${illegalMove}</strong> isn't a legal move in this position. Check whether the path is blocked, the destination holds your own piece, or your king would be left in check.</p><p class="mt-1 text-[11px] text-emerald-400">Strong legal move here: <strong>${bestSan}</strong> (${formatEval(engine.evalWhite)}).</p>`,
+          arrowMove: bestMove
+        });
+      }
     }
 
     // 11. Last move / why bad / why blunder
