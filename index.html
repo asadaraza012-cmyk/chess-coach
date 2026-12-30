@@ -499,10 +499,11 @@
           <div class="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
             <label for="anDepthSelect">Analysis Depth:</label>
             <select id="anDepthSelect" class="text-xs font-medium px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
-              <option value="3">Fast (depth 3)</option>
-              <option value="4" selected>Balanced (depth 4)</option>
-              <option value="5">Deep (depth 5)</option>
-              <option value="6">Grandmaster (depth 6)</option>
+              <option value="12">Depth 12 (Fast)</option>
+              <option value="14" selected>Depth 14 (Balanced)</option>
+              <option value="16">Depth 16 (Deep)</option>
+              <option value="18">Depth 18 (Grandmaster)</option>
+              <option value="20">Depth 20 (Engine Max)</option>
             </select>
           </div>
           <button id="anRunBtn" class="text-xs font-semibold px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm">Analyze Game</button>
@@ -3115,7 +3116,7 @@
     const whiteSign = s.turn === 'w' ? 1 : -1;
     const pvCount = Math.max(1, Math.min(4, parseInt(opts.multiPv, 10) || 1));
     const elo = parseInt(opts.elo, 10) || 0;
-    const depth = Math.max(1, Math.min(18, parseInt(opts.depth, 10) || 12));
+    const depth = Math.max(1, Math.min(22, parseInt(opts.depth, 10) || 14));
     const movetime = parseInt(opts.movetime, 10) || 0;
 
     if (elo >= 1320 && elo <= 3190) {
@@ -3182,7 +3183,7 @@
     };
 
     try {
-      if (movetime > 0) sfWorker.postMessage(`go movetime ${Math.min(6000, Math.round(movetime))}`);
+      if (movetime > 0) sfWorker.postMessage(`go movetime ${Math.min(12000, Math.round(movetime))}`);
       else sfWorker.postMessage(`go depth ${depth}`);
     } catch (err) {
       settled = true;
@@ -4352,8 +4353,8 @@
       let before = null, afterEvalRes = null, usedDepth = depth;
 
       if (sfAvailable) {
-        const sfDepth = depth >= 6 ? 16 : depth === 5 ? 14 : depth === 4 ? 12 : 10;
-        const sfTime = depth >= 6 ? 1200 : depth === 5 ? 700 : depth === 4 ? 420 : 250;
+        const sfDepth = Math.max(12, Math.min(20, depth));
+        const sfTime = sfDepth >= 20 ? 12000 : sfDepth >= 18 ? 6000 : sfDepth >= 16 ? 3000 : sfDepth >= 14 ? 1200 : 600;
         try {
           const bSf = await sfAnalyze(mvObj.stateBefore, { depth: sfDepth, multiPv: 2, movetime: sfTime });
           const bMv = uciToMoveObj(mvObj.stateBefore, bSf.bestMove);
@@ -4385,7 +4386,8 @@
 
       if (!before || !afterEvalRes) {
         // Offline JS engine exact same-horizon fallback
-        const beforeRes = analyzeTopMoves(mvObj.stateBefore, depth, perPlyTime);
+        const jsDepth = Math.min(4, depth);
+        const beforeRes = analyzeTopMoves(mvObj.stateBefore, jsDepth, Math.min(400, perPlyTime));
         before = {
           move: beforeRes.move,
           evalWhite: beforeRes.evalWhite,
@@ -4464,7 +4466,7 @@
   document.getElementById('anRunBtn').addEventListener('click', () => {
     const text = document.getElementById('anPgnInput').value.trim();
     if (!text) { showInlineStatus(document.getElementById('anStatus'), 'Please paste a PGN or click <strong>Load Sample Game</strong>.', 'warn'); return; }
-    const depth = parseInt(document.getElementById('anDepthSelect').value, 10) || 4;
+    const depth = parseInt(document.getElementById('anDepthSelect').value, 10) || 14;
     const parsed = parseSinglePGN(text);
     runSingleGameReview(parsed, depth);
   });
