@@ -241,9 +241,10 @@
             </div>
             <div class="flex-1 min-w-0 space-y-1">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5 min-w-0">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <span id="coachBannerName" class="text-xs font-bold tracking-tight truncate">Coach</span>
                   <span id="coachBannerElo" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">3000 Elo</span>
+                  <span id="coachBannerStyle" class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--primary)]/10 border border-[var(--primary)]/25 text-[var(--primary)] truncate">Engine Precision</span>
                 </div>
                 <span id="qualityBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">Ready</span>
               </div>
@@ -411,10 +412,17 @@
             </div>
           </div>
 
-          <!-- Engine Meta Note -->
-          <div class="text-[11px] text-[var(--muted-foreground)] px-1 flex items-center justify-between gap-2">
-            <span id="engineInfoText" class="truncate min-w-0">Engine: ready</span>
+          <!-- Engine Meta Note + Engine Tier Switcher -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-sm">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <label for="playEngineTierSelect" class="text-[var(--muted-foreground)] shrink-0">Engine:</label>
+              <select id="playEngineTierSelect" class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
+                <option value="lite" selected>SF 19 Lite (1.8 MB)</option>
+                <option value="full">SF 19 Full (~97 MB)</option>
+              </select>
+            </div>
             <button id="askCoachJumpBtn" class="font-semibold text-[var(--link)] hover:underline cursor-pointer shrink-0 whitespace-nowrap">Discuss idea →</button>
+            <div id="engineInfoText" class="w-full text-[10px] text-[var(--muted-foreground)] truncate">Engine: ready</div>
           </div>
         </div>
 
@@ -543,7 +551,7 @@
               <!-- COACH PORTRAIT & COMMENTARY ON TOP OF ANALYSIS BOARD -->
               <div class="flex items-start gap-3 p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
                 <div id="anPortraitRing" class="w-11 h-11 rounded-full border-2 border-[var(--primary)] bg-[var(--background)] overflow-hidden shrink-0 flex items-center justify-center">
-                  <svg viewBox="0 0 64 64" class="w-10 h-10" aria-label="Analysis Coach Portrait">
+                  <svg id="anPortraitSvg" viewBox="0 0 64 64" class="w-10 h-10" aria-label="Analysis Coach Portrait">
                     <circle cx="32" cy="32" r="30" fill="#e8dfd3"/>
                     <path d="M14 58c2-11 9-16 18-16s16 5 18 16" fill="#2b3a55"/>
                     <path d="M27 42l5 7 5-7" fill="#f8fafc"/>
@@ -1946,36 +1954,141 @@
     return k.r === backR && (k.c <= 2 || k.c >= 6);
   }
 
+  function isOpenFileForColor(board, file, col) {
+    let ownPawn = false, oppPawn = false;
+    const opp = oppColor(col);
+    for (let r = 0; r < 8; r++) {
+      const p = board[r][file];
+      if (p === col + 'P') ownPawn = true;
+      if (p === opp + 'P') oppPawn = true;
+    }
+    return !ownPawn ? (!oppPawn ? 'open' : 'semi-open') : 'closed';
+  }
+
+  function isPassedPawn(board, r, c, col) {
+    const opp = oppColor(col);
+    const dir = col === 'w' ? -1 : 1;
+    for (let rr = r + dir; rr >= 0 && rr < 8; rr += dir) {
+      for (let cc = Math.max(0, c - 1); cc <= Math.min(7, c + 1); cc++) {
+        if (board[rr][cc] === opp + 'P') return false;
+      }
+    }
+    return true;
+  }
+
+  function detectMoveMotifs(s, m) {
+    const motifs = [];
+    if (!m) return motifs;
+    const col = s.turn;
+    const opp = oppColor(col);
+    const after = applyMove(s, m);
+    const destSq = sqToName(m.tr, m.tc);
+    const pType = pieceType(m.piece);
+
+    // Check what enemy pieces the moved piece attacks from its new square
+    const pseudoAfter = generatePseudoMoves({ ...after, turn: col });
+    const attackedTargets = [];
+    const seenSq = new Set();
+    for (const pm of pseudoAfter) {
+      if (pm.fr === m.tr && pm.fc === m.tc) {
+        const target = after.board[pm.tr][pm.tc];
+        const key = `${pm.tr},${pm.tc}`;
+        if (target && pieceColor(target) === opp && !seenSq.has(key)) {
+          seenSq.add(key);
+          const tv = PIECE_VALUES[pieceType(target)];
+          const undefended = !isSquareAttacked(after.board, pm.tr, pm.tc, opp);
+          if (pieceType(target) === 'K' || tv >= 300 || undefended) {
+            attackedTargets.push({ type: pieceType(target), name: PIECE_NAMES[pieceType(target)], sq: sqToName(pm.tr, pm.tc), v: tv, undefended });
+          }
+        }
+      }
+    }
+    if (attackedTargets.length >= 2) {
+      const sorted = attackedTargets.sort((a, b) => b.v - a.v);
+      motifs.push({ kind: 'fork', text: `creates a <strong>double attack</strong> hitting the ${sorted[0].name} on <strong>${sorted[0].sq}</strong> and ${sorted[1].name} on <strong>${sorted[1].sq}</strong>` });
+    } else if (attackedTargets.length === 1 && attackedTargets[0].type !== 'K' && attackedTargets[0].undefended) {
+      motifs.push({ kind: 'threat', text: `attacks the undefended ${attackedTargets[0].name} on <strong>${attackedTargets[0].sq}</strong>` });
+    } else if (attackedTargets.length === 1 && attackedTargets[0].v > PIECE_VALUES[pType]) {
+      motifs.push({ kind: 'tempo', text: `attacks the higher-value ${attackedTargets[0].name} on <strong>${attackedTargets[0].sq}</strong> with tempo` });
+    }
+
+    // Rook on open/semi-open file
+    if (pType === 'R') {
+      const fState = isOpenFileForColor(after.board, m.tc, col);
+      if (fState === 'open') motifs.push({ kind: 'file', text: `takes control of the <strong>open ${FILES[m.tc]}-file</strong>` });
+      else if (fState === 'semi-open') motifs.push({ kind: 'file', text: `pressures the <strong>semi-open ${FILES[m.tc]}-file</strong>` });
+    }
+
+    // Outpost check for knight / bishop
+    if ((pType === 'N' || pType === 'B') && ((col === 'w' && m.tr <= 3) || (col === 'b' && m.tr >= 4))) {
+      const defendedByPawn = (() => {
+        const pr = col === 'w' ? m.tr + 1 : m.tr - 1;
+        if (pr < 0 || pr > 7) return false;
+        return (m.tc > 0 && after.board[pr][m.tc - 1] === col + 'P') || (m.tc < 7 && after.board[pr][m.tc + 1] === col + 'P');
+      })();
+      if (defendedByPawn) motifs.push({ kind: 'outpost', text: `lands on a strong pawn-supported outpost on <strong>${destSq}</strong>` });
+    }
+
+    // Passed pawn push
+    if (pType === 'P' && isPassedPawn(after.board, m.tr, m.tc, col) && ((col === 'w' && m.tr <= 3) || (col === 'b' && m.tr >= 4))) {
+      motifs.push({ kind: 'passed', text: `advances a dangerous passed pawn to <strong>${destSq}</strong>` });
+    }
+
+    // Center occupation / break
+    if ((m.tr === 3 || m.tr === 4) && (m.tc >= 2 && m.tc <= 5) && pType === 'P') {
+      const oppPawnNear = (m.tc > 0 && s.board[m.tr][m.tc - 1] === opp + 'P') || (m.tc < 7 && s.board[m.tr][m.tc + 1] === opp + 'P');
+      if (oppPawnNear) motifs.push({ kind: 'break', text: `challenges the center with a timely pawn break on <strong>${destSq}</strong>` });
+    }
+
+    return motifs;
+  }
+
   function explainWhyBestMove(s, m, san, pv) {
     if (!m) return '';
     const pType = pieceType(m.piece);
     const dest = sqToName(m.tr, m.tc);
+    const from = sqToName(m.fr, m.fc);
+    const motifs = detectMoveMotifs(s, m);
     const parts = [];
+
     if (san.includes('#')) {
       parts.push(`<strong>${san}</strong> delivers immediate checkmate.`);
     } else if (m.castle) {
-      parts.push(`<strong>${san}</strong> gets your king out of the center and activates your rook.`);
+      parts.push(`<strong>${san}</strong> tucks the king safely ${m.castle === 'K' ? 'kingside' : 'queenside'} and connects the rooks.`);
     } else if (m.promo) {
-      parts.push(`<strong>${san}</strong> promotes your pawn into a decisive material advantage.`);
+      parts.push(`<strong>${san}</strong> promotes the pawn on <strong>${dest}</strong> for decisive material.`);
     } else if (m.captured) {
-      parts.push(`<strong>${san}</strong> wins the ${PIECE_NAMES[pieceType(m.captured)]} on <strong>${dest}</strong>.`);
+      const capName = PIECE_NAMES[pieceType(m.captured)];
+      const wasFree = !isSquareAttacked(s.board, m.tr, m.tc, oppColor(s.turn));
+      parts.push(`<strong>${san}</strong> captures the ${wasFree ? 'undefended ' : ''}${capName} on <strong>${dest}</strong>${motifs.length ? ` and ${motifs[0].text}` : ''}.`);
     } else if (san.includes('+')) {
-      parts.push(`<strong>${san}</strong> forces the opponent's king or defender into a difficult response with check.`);
+      const extra = motifs.find(x => x.kind === 'fork' || x.kind === 'threat');
+      parts.push(`<strong>${san}</strong> gives check${extra ? ` and ${extra.text}` : ', seizing tempo and forcing the king or a defender to move'}.`);
+    } else if (motifs.length) {
+      parts.push(`<strong>${san}</strong> ${motifs[0].text}${motifs.length > 1 ? `, and also ${motifs[1].text}` : ''}.`);
     } else if ((pType === 'N' || pType === 'B') && m.fr === (s.turn === 'w' ? 7 : 0)) {
-      parts.push(`<strong>${san}</strong> develops your ${PIECE_NAMES[pType]} to an active square fighting for the center.`);
+      parts.push(`<strong>${san}</strong> brings the ${PIECE_NAMES[pType]} off the back rank from ${from} to <strong>${dest}</strong>, eyeing central squares.`);
     } else if (pType === 'P' && (m.tr === 3 || m.tr === 4) && (m.tc === 3 || m.tc === 4)) {
-      parts.push(`<strong>${san}</strong> claims key central space and opens lines for your bishops and queen.`);
-    } else if (pType === 'R') {
-      parts.push(`<strong>${san}</strong> activates your rook along a critical file.`);
-    } else if (pType === 'P' && Math.abs(m.tr - (s.turn === 'w' ? 0 : 7)) <= 2) {
-      parts.push(`<strong>${san}</strong> pushes a dangerous passed pawn closer to promotion.`);
+      parts.push(`<strong>${san}</strong> stakes out central space on <strong>${dest}</strong> and opens diagonals for development.`);
+    } else if (pType === 'K' && countPiecesTotal(s.board) <= 12) {
+      parts.push(`<strong>${san}</strong> activates the king for the endgame toward <strong>${dest}</strong>.`);
     } else {
-      parts.push(`<strong>${san}</strong> maximizes piece coordination and keeps the initiative.`);
+      parts.push(`<strong>${san}</strong> repositions the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, improving coordination and restricting counterplay.`);
     }
+
     if (pv && pv.length > 1) {
-      parts.push(`Follow-up idea: <span class="font-mono">${pv.slice(0, 4).join(' ')}</span>.`);
+      parts.push(`Key line: <span class="font-mono">${pv.slice(0, 4).join(' ')}</span>.`);
     }
     return parts.join(' ');
+  }
+
+  function countPiecesTotal(board) {
+    let n = 0;
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = board[r][c];
+      if (p && pieceType(p) !== 'P' && pieceType(p) !== 'K') n++;
+    }
+    return n;
   }
 
   // Official Lichess winning-chances sigmoid (0..100%)
@@ -2236,25 +2349,28 @@
     return null;
   }
 
-  // Interactive Coach: Evaluates user's free-text idea or move against live engine!
-  function evaluateUserIdea(text, s, historyArr, cachedBefore) {
+  // Interactive Coach: Position-aware, intent-specific, persona-voiced evaluation!
+  function evaluateUserIdea(text, s, historyArr, cachedBefore, extraCtx = {}) {
     const q = text.trim();
     const ql = q.toLowerCase();
     const col = s.turn;
+    const opp = oppColor(col);
     const sign = col === 'w' ? 1 : -1;
     const moveCount = historyArr.length;
+    const persona = (typeof getActivePersona === 'function') ? getActivePersona() : { name: 'Coach', styleKey: 'engine', quipGood: '', quipBad: '' };
+    const legalNow = generateLegalMoves(s);
 
-    // Fresh strong engine analysis for the current position
+    // Strong candidate list for the current position
     const engine = cachedBefore && cachedBefore.top && cachedBefore.top.length
       ? cachedBefore
       : (() => {
-          const r = analyzeTopMoves(s, 3, 450);
+          const r = analyzeTopMoves(s, 3, 420);
           return {
             move: r.move,
             evalWhite: r.evalWhite,
-            san: r.move ? moveToSAN(s, r.move, generateLegalMoves(s)) : '',
+            san: r.move ? moveToSAN(s, r.move, legalNow) : '',
             pv: r.pv || [],
-            top: r.top || []
+            top: (r.top || []).map(t => ({ ...t, san: t.san || (t.move ? moveToSAN(s, t.move, legalNow) : '') }))
           };
         })();
 
@@ -2262,57 +2378,159 @@
     const bestSan = engine.san;
     const bestMove = engine.move;
     const bestPv = engine.pv || [];
+    const totalPieces = countPiecesTotal(s.board);
+    const phase = moveCount <= 12 ? 'opening' : (totalPieces <= 6 ? 'endgame' : 'middlegame');
 
-    // 1. Check if the user asked about their LAST move
-    if (/(last move|previous move|why was .* bad|what did i miss|why blunder|why mistake)/.test(ql)) {
+    // Scan live board facts
+    const hangingOwn = [];
+    const hangingOpp = [];
+    const passedOwn = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = s.board[r][c];
+        if (!p) continue;
+        const pc = pieceColor(p), pt = pieceType(p);
+        if (pt !== 'K' && isPieceHanging(s.board, r, c, pc)) {
+          (pc === col ? hangingOwn : hangingOpp).push({ name: PIECE_NAMES[pt], sq: sqToName(r, c), v: PIECE_VALUES[pt] });
+        }
+        if (pt === 'P' && pc === col && isPassedPawn(s.board, r, c, col)) {
+          passedOwn.push(sqToName(r, c));
+        }
+      }
+    }
+    hangingOwn.sort((a, b) => b.v - a.v);
+    hangingOpp.sort((a, b) => b.v - a.v);
+
+    // 1. Time / clock usage question (Analysis view)
+    if (/(time|clock|spent|rush|fast|slow|flag)/.test(ql) && typeof extraCtx.timeSpentSec === 'number') {
+      const t = extraCtx.timeSpentSec;
+      const avg = extraCtx.avgTimeSec || t;
+      const ratio = avg > 0 ? t / avg : 1;
+      const verdict = ratio >= 2.2 ? 'Deep Think' : ratio <= 0.4 ? 'Quick Move' : 'Steady Pace';
+      const comment = ratio >= 2.2
+        ? `You spent <strong>${t}s</strong> here (your average is ${avg.toFixed(1)}s). That's a big clock investment — good if it was a critical turning point, otherwise watch your clock reserve.`
+        : ratio <= 0.4
+          ? `You moved quickly in <strong>${t}s</strong> (average ${avg.toFixed(1)}s). Make sure fast moves aren't missing tactical checks or hanging pieces!`
+          : `You used <strong>${t}s</strong>, right around your game average (${avg.toFixed(1)}s).`;
+      return {
+        verdict,
+        verdictClass: ratio <= 0.4 ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' : 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+        body: `<p>${comment}</p>`,
+        arrowMove: bestMove
+      };
+    }
+
+    // 2. Hint without immediately spoiling the full answer
+    if (/^(hint|give me a hint|clue|nudge)\b/.test(ql) || /\b(a hint|give hint)\b/.test(ql)) {
+      if (!bestMove) return { verdict: 'Hint', verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35', body: 'No legal moves left here.', arrowMove: null };
+      const pt = PIECE_NAMES[pieceType(bestMove.piece)];
+      const motifs = detectMoveMotifs(s, bestMove);
+      const clue = motifs.length ? `Look for a move that ${motifs[0].text.replace(/<strong>.*?<\/strong>/g, 'a key square/target')}.` : (bestMove.captured ? `Look closely at a forcing capture.` : (bestMove.castle ? `Think about securing your king first.` : `Ask yourself how to improve your ${pt}.`));
+      return {
+        verdict: `${persona.name} Clue`,
+        verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+        body: `<p>Try moving your <strong>${pt}</strong> from <strong>${sqToName(bestMove.fr, bestMove.fc)}</strong>. ${clue}</p><p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Ask <em>"best move"</em> or <em>"compare top moves"</em> if you want the exact move.</p>`,
+        arrowMove: null
+      };
+    }
+
+    // 3. Compare top 2-3 engine candidates / alternatives
+    if (/(compare|second best|other move|alternative|top moves|candidates|options)/.test(ql)) {
+      const tops = (engine.top || []).slice(0, 3);
+      if (tops.length >= 2) {
+        const rows = tops.map((t, i) => {
+          const san = t.san || (t.move ? moveToSAN(s, t.move, legalNow) : '');
+          const sc = typeof t.evalWhite === 'number' ? formatEval(t.evalWhite) : '';
+          return `<div class="flex items-center justify-between text-[11px] py-0.5"><span><strong>${i + 1}. ${san}</strong></span><span class="font-mono">${sc}</span></div>`;
+        }).join('');
+        const gap = typeof tops[0].scoreCp === 'number' && typeof tops[1].scoreCp === 'number'
+          ? Math.abs(tops[0].scoreCp - tops[1].scoreCp) : 0;
+        const gapNote = gap >= 120
+          ? `<strong>${tops[0].san || bestSan}</strong> stands clearly ahead of the rest (by ${(gap/100).toFixed(1)} pawns) — it's the critical move.`
+          : `The top options are very close (${(gap/100).toFixed(2)} pawns apart), so you can pick the one matching your style.`;
+        return {
+          verdict: `Top ${tops.length} Candidates`,
+          verdictClass: 'bg-blue-500/15 text-blue-400 border-blue-500/35',
+          body: `<div class="rounded bg-[var(--card)] border border-[var(--border)] px-2 py-1 my-1">${rows}</div><p class="mt-1">${gapNote}</p>`,
+          arrowMove: bestMove
+        };
+      }
+    }
+
+    // 4. Last move / why bad / why blunder / why this move
+    if (/(last move|previous move|why was .* bad|what did i miss|why blunder|why mistake|why this move|why not|explain)/.test(ql)) {
       const lastPlayer = [...historyArr].reverse().find(h => h.coachData);
       if (!lastPlayer) {
         return {
-          verdict: 'Coach Note',
+          verdict: persona.name,
           verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]',
-          body: `You haven't made a move yet in this game. Try your opening move or tell me what move you're considering!`,
+          body: `No move has been played yet here! Try proposing a move like <strong>"What about e4?"</strong> or ask <strong>"What's the plan?"</strong>`,
           arrowMove: null
         };
       }
       const cd = lastPlayer.coachData;
       return {
-        verdict: `Last Move: ${cd.label} ${cd.glyph}`,
+        verdict: `${lastPlayer.san}: ${cd.label} ${cd.glyph}`,
         verdictClass: cd.badgeClass,
         body: `<p>${cd.explanation}</p>` +
-              (cd.problemText ? `<p class="mt-1.5 text-rose-500"><strong>Problem:</strong> ${cd.problemText}</p>` : '') +
-              (cd.whyBestText ? `<p class="mt-1.5 text-emerald-500"><strong>Think instead:</strong> ${cd.whyBestText}</p>` : ''),
+              (cd.problemText ? `<p class="mt-1.5 text-rose-400"><strong>What went wrong:</strong> ${cd.problemText}</p>` : '') +
+              (cd.whyBestText ? `<p class="mt-1.5 text-emerald-400"><strong>Better idea:</strong> ${cd.whyBestText}</p>` : '') +
+              (cd.loss >= 120 && persona.quipBad ? `<p class="mt-1 italic text-[11px] text-[var(--muted-foreground)]">— ${persona.name}: "${persona.quipBad}"</p>` : ''),
         arrowMove: cd.bestMove || null
       };
     }
 
-    // 2. Check if the user asked about the opponent's threat
-    if (/(threat|opponent|what is he|what is she|danger|attacking me|watch out)/.test(ql)) {
-      const nullState = { board: s.board, turn: oppColor(col), castling: s.castling, ep: null, halfmove: s.halfmove + 1, fullmove: s.fullmove };
-      let threatMsg = `No immediate forced catastrophe if you play accurately.`;
+    // 5. Threat scan / what opponent wants
+    if (/(threat|opponent|what is he|what is she|danger|attacking me|watch out|blunder check)/.test(ql)) {
+      const nullState = { board: s.board, turn: opp, castling: s.castling, ep: null, halfmove: s.halfmove + 1, fullmove: s.fullmove };
+      let threatMsg = '';
       let threatMove = null;
-      if (!isInCheck(s.board, oppColor(col))) {
+      if (hangingOwn.length) {
+        threatMsg = `Immediate danger: your <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> is currently undefended! `;
+      }
+      if (!isInCheck(s.board, opp)) {
         const oppRes = searchBestMove(nullState, 2, 0, 220);
         if (oppRes.move) {
           const oppLegal = generateLegalMoves(nullState);
           const oppSan = moveToSAN(nullState, oppRes.move, oppLegal);
           threatMove = oppRes.move;
           if (oppRes.move.captured) {
-            threatMsg = `If it were your opponent's turn right now, they would play <strong>${oppSan}</strong> winning your ${PIECE_NAMES[pieceType(oppRes.move.captured)]} on <strong>${sqToName(oppRes.move.tr, oppRes.move.tc)}</strong>.`;
+            threatMsg += `If it were your opponent's turn, <strong>${oppSan}</strong> would capture your ${PIECE_NAMES[pieceType(oppRes.move.captured)]} on <strong>${sqToName(oppRes.move.tr, oppRes.move.tc)}</strong>.`;
+          } else if (oppSan.includes('+')) {
+            threatMsg += `Watch for the forcing check <strong>${oppSan}</strong>!`;
           } else {
-            threatMsg = `Watch out for <strong>${oppSan}</strong> as your opponent's most active idea${oppRes.pv && oppRes.pv.length > 1 ? ` (<span class="font-mono">${oppRes.pv.slice(0,3).join(' ')}</span>)` : ''}.`;
+            threatMsg += `Their sharpest threat if unchecked is <strong>${oppSan}</strong>${oppRes.pv && oppRes.pv.length > 1 ? ` (<span class="font-mono">${oppRes.pv.slice(0,3).join(' ')}</span>)` : ''}.`;
           }
         }
       }
+      if (!threatMsg) threatMsg = `No immediate forced threat detected — focus on improving your pieces.`;
       return {
         verdict: 'Threat Check',
-        verdictClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35',
-        body: `<p>${threatMsg}</p><p class="mt-1.5"><strong>What to play instead:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        verdictClass: hangingOwn.length ? 'bg-rose-500/15 text-rose-400 border-rose-500/40' : 'bg-amber-500/15 text-amber-400 border-amber-500/35',
+        body: `<p>${threatMsg}</p><p class="mt-1.5"><strong>Answer:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove,
         refuteMove: threatMove
       };
     }
 
-    // 3. Check if the user proposed a SPECIFIC MOVE
+    // 6. Tactical shots scan (fork / pin / check / capture)
+    if (/(tactic|combo|combination|fork|pin|skewer|check|capture|shot)/.test(ql)) {
+      const checks = legalNow.filter(m => moveToSAN(s, m, legalNow).includes('+')).map(m => moveToSAN(s, m, legalNow)).slice(0, 3);
+      const forks = legalNow.filter(m => detectMoveMotifs(s, m).some(x => x.kind === 'fork')).map(m => moveToSAN(s, m, legalNow)).slice(0, 2);
+      const parts = [];
+      if (hangingOpp.length) parts.push(`Undefended enemy target: <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
+      if (forks.length) parts.push(`Double-attack candidates: <span class="font-mono font-bold">${forks.join(', ')}</span>.`);
+      if (checks.length) parts.push(`Available checks: <span class="font-mono">${checks.join(', ')}</span>.`);
+      if (!parts.length) parts.push(`No flashy immediate fork or hanging piece — this position rewards quiet improvement.`);
+      return {
+        verdict: 'Tactical Scan',
+        verdictClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40',
+        body: `<p>${parts.join(' ')}</p><p class="mt-1.5"><strong>Strongest move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        arrowMove: bestMove
+      };
+    }
+
+    // 7. Specific candidate move proposed by user
     const parsed = parseMoveFromText(q, s);
     if (parsed) {
       const after = applyMove(s, parsed.mv);
@@ -2324,125 +2542,141 @@
       const oppLegal = generateLegalMoves(after);
       const oppSan = afterRes.move ? moveToSAN(after, afterRes.move, oppLegal) : '';
       const isSameAsBest = bestMove && parsed.mv.fr === bestMove.fr && parsed.mv.fc === bestMove.fc && parsed.mv.tr === bestMove.tr && parsed.mv.tc === bestMove.tc;
+      const userMotifs = detectMoveMotifs(s, parsed.mv);
 
       if (isSameAsBest || loss <= 25) {
         return {
-          verdict: 'Strong Idea ✓',
-          verdictClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35',
-          body: `<p>Your candidate move <strong>${parsed.san}</strong> agrees with the engine (${formatEval(afterRes.evalWhite)})!</p><p class="mt-1.5">${explainWhyBestMove(s, parsed.mv, parsed.san, bestPv)}</p>`,
+          verdict: `${parsed.san}: Strong Idea ✓`,
+          verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+          body: `<p><strong>${parsed.san}</strong> matches the engine's top tier (${formatEval(afterRes.evalWhite)})! ${userMotifs.length ? `It ${userMotifs[0].text}.` : ''}</p><p class="mt-1.5">${explainWhyBestMove(s, parsed.mv, parsed.san, bestPv)}</p>`,
           arrowMove: parsed.mv
         };
       }
       if (loss <= 85) {
         return {
-          verdict: 'Playable Idea',
-          verdictClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/35',
-          body: `<p><strong>${parsed.san}</strong> is reasonable, though slightly behind the top move (${(loss/100).toFixed(1)} pawns worse).</p><p class="mt-1.5"><strong>Engine prefers ${bestSan}:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+          verdict: `${parsed.san}: Playable`,
+          verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+          body: `<p><strong>${parsed.san}</strong> works (${formatEval(afterRes.evalWhite)}), though about <strong>${(loss/100).toFixed(1)} pawns</strong> shy of <strong>${bestSan}</strong>.</p><p class="mt-1.5"><strong>Why ${bestSan} edges it out:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
           arrowMove: bestMove
         };
       }
       const hanging = isPieceHanging(after.board, parsed.mv.tr, parsed.mv.tc, col);
       const whyWrong = hanging
         ? `It leaves your ${PIECE_NAMES[pieceType(parsed.mv.piece)]} on <strong>${sqToName(parsed.mv.tr, parsed.mv.tc)}</strong> undefended!`
-        : (oppSan ? `Your opponent can punish it with <strong>${oppSan}</strong>${afterRes.pv && afterRes.pv.length > 1 ? ` (<span class="font-mono">${afterRes.pv.slice(0,3).join(' ')}</span>)` : ''}.` : `It gives up significant advantage.`);
+        : (oppSan ? `Opponent replies <strong>${oppSan}</strong>${afterRes.pv && afterRes.pv.length > 1 ? ` (<span class="font-mono">${afterRes.pv.slice(0,3).join(' ')}</span>)` : ''}, swinging the eval to <strong>${formatEval(afterRes.evalWhite)}</strong>.` : `It drops ${(loss/100).toFixed(1)} pawns of advantage.`);
       return {
-        verdict: `Flawed Idea (−${(loss/100).toFixed(1)})`,
-        verdictClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40',
-        body: `<p><strong>Why ${parsed.san} falls short here:</strong> ${whyWrong}</p><p class="mt-1.5"><strong>Think instead:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        verdict: `${parsed.san}: Flawed (−${(loss/100).toFixed(1)})`,
+        verdictClass: 'bg-rose-500/15 text-rose-400 border-rose-500/40',
+        body: `<p><strong>Problem with ${parsed.san}:</strong> ${whyWrong}</p><p class="mt-1.5"><strong>Better:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove,
         refuteMove: afterRes.move
       };
     }
 
-    // 4. Strategic PLAN evaluation
+    // 8. Attacking / King Safety / Sacrifice plan
     const undeveloped = countUndevelopedMinors(s.board, col);
     const castled = isKingCastled(s.board, col);
     const centerCtrl = countCenterControl(s.board, col);
-    const oppCenter = countCenterControl(s.board, oppColor(col));
+    const oppCenter = countCenterControl(s.board, opp);
 
     if (/(attack|mate|kingside|sacrifice|sac|aggres)/.test(ql)) {
-      const premature = !castled && moveCount <= 20 || undeveloped >= 2;
+      const premature = (!castled && moveCount <= 20) || undeveloped >= 2;
       if (premature && bestEvalCp < 150) {
         return {
-          verdict: 'Premature Plan',
-          verdictClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35',
-          body: `<p><strong>Why attacking now is risky:</strong> ${!castled ? 'Your king is still in the center, ' : ''}${undeveloped >= 2 ? `you still have ${undeveloped} undeveloped minor pieces, ` : ''}so an early attack usually lacks reinforcements and lets the opponent counterattack.</p><p class="mt-1.5"><strong>What to think instead:</strong> Complete development and secure your king first. Engine recommends ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+          verdict: 'Attack Too Early',
+          verdictClass: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
+          body: `<p>${!castled ? 'Your king is still stuck in the center' : ''}${!castled && undeveloped >= 2 ? ' and ' : ''}${undeveloped >= 2 ? `${undeveloped} minor pieces haven't moved yet` : ''}. Launching an attack right now risks getting hit by a central counterstrike.</p><p class="mt-1.5"><strong>First step:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
           arrowMove: bestMove
         };
       }
       return {
-        verdict: 'Attacking Mindset',
-        verdictClass: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40',
-        body: `<p>Your pieces are active enough to look for concrete tactics and pressure. Always check the opponent's checks, captures, and forcing replies before sacrificing.</p><p class="mt-1.5"><strong>Top engine continuation:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        verdict: 'Attacking Green Light',
+        verdictClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40',
+        body: `<p>Development is solid enough to hunt for active pressure! Look for checks, open files against the enemy king, and pieces you can bring into the attack.</p><p class="mt-1.5"><strong>Engine pick:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove
       };
     }
 
     if (/(castle|defend|safe|king safety|solid)/.test(ql)) {
-      if (!castled) {
-        return {
-          verdict: 'Good Instinct ✓',
-          verdictClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35',
-          body: `<p>Prioritizing king safety is wise here since your king is still uncastled. Just verify there's no immediate hanging piece before tucking it away.</p><p class="mt-1.5"><strong>Engine suggests:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
-          arrowMove: bestMove
-        };
-      }
       return {
-        verdict: 'Solid Mindset',
-        verdictClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/35',
-        body: `<p>Your king is already castled! Don't get overly passive — keep improving piece activity and fighting for key squares.</p><p class="mt-1.5"><strong>Best active move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        verdict: castled ? 'King Already Safe' : 'Prioritize Safety',
+        verdictClass: castled ? 'bg-sky-500/15 text-sky-400 border-sky-500/35' : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+        body: `<p>${castled ? `Your king is already tucked away safely. Now focus on activity — don't slip into passive defense.` : `Castling soon gets your king off the center files and activates a rook.`}</p><p class="mt-1.5"><strong>Suggested move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove
       };
     }
 
-    if (/(trade|exchange|simplify|queen)/.test(ql)) {
+    // 9. Trading / Endgame simplification
+    if (/(trade|exchange|simplify|queen|endgame)/.test(ql)) {
       const ahead = bestEvalCp >= 120;
       const behind = bestEvalCp <= -120;
+      const passedNote = passedOwn.length ? ` You also have a passed pawn on <strong>${passedOwn.join(', ')}</strong> — trading pieces helps it march!` : '';
       if (ahead) {
         return {
-          verdict: 'Smart Plan ✓',
-          verdictClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35',
-          body: `<p>Since you're better (${formatEval(engine.evalWhite)}), trading pieces reduces your opponent's counterplay and brings you closer to a winning endgame.</p><p class="mt-1.5"><strong>Engine recommends:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+          verdict: 'Favor Trades ✓',
+          verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+          body: `<p>You're ahead (${formatEval(engine.evalWhite)}). Trading pieces cuts down your opponent's counterplay and simplifies into a winning ${phase === 'endgame' ? 'king-and-pawn phase' : 'endgame'}.${passedNote}</p><p class="mt-1.5"><strong>Concrete move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
           arrowMove: bestMove
         };
       }
       if (behind) {
         return {
-          verdict: 'Think Twice',
-          verdictClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35',
-          body: `<p><strong>Why trading helps your opponent here:</strong> You're under pressure (${formatEval(engine.evalWhite)}). Simplifying removes the dynamic chances you need to complicate the game.</p><p class="mt-1.5"><strong>Think instead:</strong> Keep tension on the board and activate pieces. Engine plays ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+          verdict: 'Keep Complexity',
+          verdictClass: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
+          body: `<p>You're slightly worse (${formatEval(engine.evalWhite)}). Avoid trading queens or active pieces unless forced — keeping tension gives you practical fighting chances.</p><p class="mt-1.5"><strong>Best active try:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
           arrowMove: bestMove
         };
       }
       return {
-        verdict: 'Balanced Choice',
-        verdictClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/35',
-        body: `<p>In an equal position, only trade when it improves your pawn structure, activates another piece, or trades off the opponent's best defender.</p><p class="mt-1.5"><strong>Top move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        verdict: 'Trade Selectively',
+        verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+        body: `<p>In an equal position (${formatEval(engine.evalWhite)}), trade when it removes their best defender or damages their pawn structure.${passedNote}</p><p class="mt-1.5"><strong>Engine choice:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove
       };
     }
 
-    if (/(center|pawn break|develop|open|rook)/.test(ql)) {
+    // 10. Opening / Development / Best move explicit request
+    if (/(best move|what should i play|exact move|opening|center|develop)/.test(ql)) {
+      const openingInfo = (typeof detectOpening === 'function') ? detectOpening(historyArr) : null;
+      const opLine = openingInfo && openingInfo.name ? `<strong>${openingInfo.name}:</strong> ` : '';
       return {
-        verdict: 'Core Principle ✓',
-        verdictClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35',
-        body: `<p>${centerCtrl >= oppCenter ? 'You have good central presence — now convert it into piece activity or a timely break.' : 'Fighting back for the center is the right priority here.'}</p><p class="mt-1.5"><strong>Engine's top idea:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
+        verdict: `${persona.name}: ${bestSan}`,
+        verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+        body: `<p>${opLine}${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>`,
         arrowMove: bestMove
       };
     }
 
-    // Default: "What's the plan?" / General strategic assessment
-    const checklist = [];
-    if (!castled && moveCount <= 22) checklist.push('Secure king safety (castle soon)');
-    if (undeveloped > 0 && moveCount <= 20) checklist.push(`Develop remaining minor pieces (${undeveloped} left)`);
-    if (centerCtrl < oppCenter) checklist.push('Challenge the center before starting flank play');
-    if (checklist.length === 0) checklist.push('Improve your worst-placed piece and look for opponent weaknesses');
+    // 11. Tailored phase-specific strategic plan (never repeats the same static blurb!)
+    const planSteps = [];
+    if (hangingOwn.length) planSteps.push(`Protect or move your hanging <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong>.`);
+    if (hangingOpp.length) planSteps.push(`Target their undefended <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
+    if (phase === 'opening') {
+      if (undeveloped > 0) planSteps.push(`Develop your remaining <strong>${undeveloped}</strong> minor piece${undeveloped > 1 ? 's' : ''} toward the center.`);
+      if (!castled) planSteps.push(`Castle soon to secure your king and connect your rooks.`);
+    } else if (phase === 'middlegame') {
+      if (centerCtrl < oppCenter) planSteps.push(`Challenge their central space before starting any flank play.`);
+      else planSteps.push(`Look for open files, weak enemy pawns, or a strong outpost for your knights/bishops.`);
+    } else {
+      planSteps.push(`Activate your king toward the center — king activity decides endgames.`);
+      if (passedOwn.length) planSteps.push(`Push and support your passed pawn on <strong>${passedOwn[0]}</strong>.`);
+    }
+    const styleTip = persona.styleKey === 'attacking'
+      ? `Think energetically — look for initiative and forcing moves first.`
+      : persona.styleKey === 'positional'
+        ? `Ask which of your pieces is doing the least right now and improve it.`
+        : persona.styleKey === 'endgame'
+          ? `Reduce opponent counterplay and think about which piece trades favor you.`
+          : persona.styleKey === 'classical'
+            ? `Before committing, ask what your opponent's best reply would be (prophylaxis).`
+            : `Compare your move against the opponent's checks, captures, and threats.`;
 
     return {
-      verdict: 'Engine Insight',
+      verdict: `${phase.charAt(0).toUpperCase() + phase.slice(1)} Plan (${formatEval(engine.evalWhite)})`,
       verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]',
-      body: `<p><strong>Position eval:</strong> <span class="font-mono font-semibold">${formatEval(engine.evalWhite)}</span>. Focus on: ${checklist.join('; ')}.</p><p class="mt-1.5"><strong>Best concrete move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>` +
-            `<p class="mt-1.5 text-[10px] text-[var(--muted-foreground)]">Tip: You can also type a specific move like <code>"Should I play Nf3?"</code> or <code>"I want to attack the king"</code> to test your exact idea!</p>`,
+      body: `<ul class="list-disc pl-4 space-y-0.5 text-[11px]">${planSteps.slice(0, 3).map(x => `<li>${x}</li>`).join('')}</ul>` +
+            `<p class="mt-1.5"><strong>Top move:</strong> ${explainWhyBestMove(s, bestMove, bestSan, bestPv)}</p>` +
+            `<p class="mt-1 italic text-[11px] text-[var(--muted-foreground)]">${persona.name}: ${styleTip}</p>`,
       arrowMove: bestMove
     };
   }
@@ -2468,16 +2702,177 @@
   let stats = { brilliant: 0, great: 0, best: 0, inacc: 0, miss: 0, mistake: 0, blunder: 0 };
 
   const DIFFICULTY_CFG = {
-    beginner: { depth: 1, jitter: 180, timeMs: 120,  useBook: false, elo: '700',  name: 'Coach Leo' },
-    casual:   { depth: 2, jitter: 70,  timeMs: 220,  useBook: false, elo: '1100', name: 'Coach Maya' },
-    club:     { depth: 3, jitter: 25,  timeMs: 360,  useBook: true,  elo: '1600', name: 'Coach Victor' },
-    cm2000:   { depth: 4, jitter: 10,  timeMs: 550,  useBook: true,  elo: '2000', name: 'CM Nora' },
-    fm2300:   { depth: 5, jitter: 4,   timeMs: 800,  useBook: true,  elo: '2300', name: 'FM Julian' },
-    im2450:   { depth: 5, jitter: 0,   timeMs: 1050, useBook: true,  elo: '2450', name: 'IM Sofia' },
-    gm2600:   { depth: 6, jitter: 0,   timeMs: 1350, useBook: true,  elo: '2600', name: 'GM Viktor' },
-    sgm2700:  { depth: 7, jitter: 0,   timeMs: 1700, useBook: true,  elo: '2700', name: 'SGM Elena' },
-    max3000:  { depth: 8, jitter: 0,   timeMs: 2400, useBook: true,  elo: '3000', name: 'Engine Max' }
+    beginner: {
+      depth: 1, jitter: 180, timeMs: 120,  useBook: false, elo: '700',  name: 'Coach Leo',
+      styleKey: 'friendly', styleLabel: 'Encouraging Mentor',
+      greeting: 'Welcome! Take your time and focus on developing your pieces, controlling the center, and castling early.',
+      quipGood: 'Nice! That follows solid chess basics.', quipBad: 'No worries — every mistake teaches a pattern!'
+    },
+    casual: {
+      depth: 2, jitter: 70,  timeMs: 220,  useBook: false, elo: '1100', name: 'Coach Maya',
+      styleKey: 'solid', styleLabel: 'Fundamentals Coach',
+      greeting: 'Let’s play clean, safe chess. Always check what your opponent attacked before moving!',
+      quipGood: 'Clean and sensible move.', quipBad: 'Slow down and double-check undefended pieces.'
+    },
+    club: {
+      depth: 3, jitter: 25,  timeMs: 360,  useBook: true,  elo: '1600', name: 'Coach Victor',
+      styleKey: 'tactical', styleLabel: 'Tactical Fighter',
+      greeting: 'Stay sharp! I’ll punish hanging pieces and test your checks, captures, and threats every turn.',
+      quipGood: 'Sharp eye — you spotted the concrete detail.', quipBad: 'Always scan forcing moves before settling!'
+    },
+    cm2000: {
+      depth: 4, jitter: 10,  timeMs: 550,  useBook: true,  elo: '2000', name: 'CM Nora',
+      styleKey: 'positional', styleLabel: 'Positional Strategist',
+      greeting: 'Expect quiet squeezing, strong outposts, and pawn-structure battles. Fight for key squares!',
+      quipGood: 'Harmonious chess — every piece works together.', quipBad: 'That weakens your structure and hands over a key square.'
+    },
+    fm2300: {
+      depth: 5, jitter: 4,   timeMs: 800,  useBook: true,  elo: '2300', name: 'FM Julian',
+      styleKey: 'attacking', styleLabel: 'Attacking Specialist',
+      greeting: 'Fair warning: I love the initiative, open files, and sacrifices against an uncastled king!',
+      quipGood: 'Dynamic and energetic — keeping the pressure on!', quipBad: 'Too passive! Don’t hand over the initiative like that.'
+    },
+    im2450: {
+      depth: 5, jitter: 0,   timeMs: 1050, useBook: true,  elo: '2450', name: 'IM Sofia',
+      styleKey: 'dynamic', styleLabel: 'Dynamic Counter-Attacker',
+      greeting: 'I thrive on imbalances and sharp counterplay. Let’s see how well you calculate complications.',
+      quipGood: 'Active and resourceful — great feel for the imbalance.', quipBad: 'That invites strong counterplay — calculate my forcing replies.'
+    },
+    gm2600: {
+      depth: 6, jitter: 0,   timeMs: 1350, useBook: true,  elo: '2600', name: 'GM Viktor',
+      styleKey: 'classical', styleLabel: 'Classical Grandmaster',
+      greeting: 'At this level, prophylaxis matters: stop my plan before executing yours.',
+      quipGood: 'Grandmaster-level restraint and precision.', quipBad: 'A classical inaccuracy — check what I want to play next.'
+    },
+    sgm2700: {
+      depth: 7, jitter: 0,   timeMs: 1700, useBook: true,  elo: '2700', name: 'SGM Elena',
+      styleKey: 'endgame', styleLabel: 'Endgame Virtuoso',
+      greeting: 'I aim to outplay you slowly and convert even tiny advantages with ruthless endgame technique.',
+      quipGood: 'Surgical technique — improving your position step by step.', quipBad: 'Careless concessions add up fast in the conversion phase.'
+    },
+    max3000: {
+      depth: 8, jitter: 0,   timeMs: 2400, useBook: true,  elo: '3000', name: 'Engine Max',
+      styleKey: 'engine', styleLabel: 'Stockfish Precision',
+      greeting: 'Pure objective calculation active. Ask me about any candidate move, threat, or concrete line.',
+      quipGood: 'Matches the top objective evaluation.', quipBad: 'Objectively suboptimal — see the refutation line below.'
+    }
   };
+
+  function getActiveDiffKey() {
+    const el = document.getElementById('difficultySelect');
+    return (el && DIFFICULTY_CFG[el.value]) ? el.value : 'max3000';
+  }
+  function getActivePersona() {
+    return DIFFICULTY_CFG[getActiveDiffKey()] || DIFFICULTY_CFG.max3000;
+  }
+
+  function getCoachPortraitSvg(diffKey, expr = 'neutral') {
+    const mouthPath = expr === 'sad' ? 'M27 34.5q5 -3.6 10 0' : expr === 'flat' ? 'M27 33l10 0' : 'M27 31.5q5 3.6 10 0';
+    const portraits = {
+      beginner: `<circle cx="32" cy="32" r="30" fill="#fef3c7"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#16a34a"/>
+        <path d="M27 42l5 8 5-8" fill="#bbf7d0"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#d49b72"/>
+        <circle cx="32" cy="25" r="13" fill="#eab890"/>
+        <path d="M18 25c0-10 6-16 14-16s14 6 14 16c-3-6-7-9-14-9s-11 3-14 9z" fill="#5b3a24"/>
+        <circle cx="22" cy="18" r="3.2" fill="#5b3a24"/><circle cx="28" cy="15" r="3" fill="#5b3a24"/><circle cx="36" cy="15" r="3" fill="#5b3a24"/><circle cx="42" cy="18" r="3.2" fill="#5b3a24"/>
+        <circle cx="27" cy="25" r="2.1" fill="#1f1b18"/><circle cx="37" cy="25" r="2.1" fill="#1f1b18"/>
+        <path d="${mouthPath}" fill="none" stroke="#6b3e2e" stroke-width="1.9" stroke-linecap="round"/>`,
+      casual: `<circle cx="32" cy="32" r="30" fill="#ccfbf1"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#f97316"/>
+        <path d="M27 42l5 6 5-6" fill="#ffedd5"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#c78a60"/>
+        <path d="M17 26c0-10 6-16 15-16s15 6 15 16v9c0 2-2 3-4 2V24c0-5-5-8-11-8s-11 3-11 8v13c-2 1-4 0-4-2v-9z" fill="#1f2937"/>
+        <circle cx="32" cy="25" r="12.5" fill="#d9a074"/>
+        <circle cx="27" cy="25" r="2.1" fill="#18181b"/><circle cx="37" cy="25" r="2.1" fill="#18181b"/>
+        <path d="${mouthPath}" fill="none" stroke="#6b3e2e" stroke-width="1.8" stroke-linecap="round"/>`,
+      club: `<circle cx="32" cy="32" r="30" fill="#e2e8f0"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#1e3a8a"/>
+        <path d="M28 42l4 9 4-9" fill="#ffffff"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#d9a57c"/>
+        <circle cx="32" cy="25" r="13" fill="#e6b892"/>
+        <path d="M19 24c1-10 7-15 14-14 7 0 12 5 12 13-3-5-8-7-14-6-5 1-9 3-12 7z" fill="#1c1917"/>
+        <rect x="21.5" y="21.5" width="9" height="6.8" rx="2.5" fill="none" stroke="#0f172a" stroke-width="1.7"/>
+        <rect x="33.5" y="21.5" width="9" height="6.8" rx="2.5" fill="none" stroke="#0f172a" stroke-width="1.7"/>
+        <line x1="30.5" y1="25" x2="33.5" y2="25" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="26" cy="25" r="1.9" fill="#0f172a"/><circle cx="38" cy="25" r="1.9" fill="#0f172a"/>
+        <path d="${mouthPath}" fill="none" stroke="#6b3e2e" stroke-width="1.8" stroke-linecap="round"/>`,
+      cm2000: `<circle cx="32" cy="32" r="30" fill="#e0e7ff"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#f8fafc"/>
+        <path d="M20 46l12 12 12-12" fill="none" stroke="#4f46e5" stroke-width="3"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#d9a57c"/>
+        <circle cx="46" cy="22" r="6" fill="#9a3412"/>
+        <circle cx="32" cy="25" r="12.5" fill="#ecc3a0"/>
+        <path d="M19 24c0-9 6-14 13-14s13 5 13 14c-3-5-7-8-13-8s-10 3-13 8z" fill="#9a3412"/>
+        <circle cx="27" cy="25" r="2" fill="#1f1b18"/><circle cx="37" cy="25" r="2" fill="#1f1b18"/>
+        <path d="${mouthPath}" fill="none" stroke="#7c2d12" stroke-width="1.8" stroke-linecap="round"/>`,
+      fm2300: `<circle cx="32" cy="32" r="30" fill="#ffe4e6"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#881337"/>
+        <path d="M27 42l5 8 5-8" fill="#fecdd3"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#d9a57c"/>
+        <circle cx="32" cy="25" r="13" fill="#f0c4a0"/>
+        <path d="M19 23c2-9 6-14 13-14s12 5 13 14c-4-4-8-6-13-5-6 1-10 2-13 5z" fill="#ca8a04"/>
+        <line x1="23" y1="21" x2="29" y2="22.5" stroke="#854d0e" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="41" y1="21" x2="35" y2="22.5" stroke="#854d0e" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="27" cy="25.5" r="2" fill="#1f1b18"/><circle cx="37" cy="25.5" r="2" fill="#1f1b18"/>
+        <path d="${mouthPath}" fill="none" stroke="#7f1d1d" stroke-width="1.9" stroke-linecap="round"/>`,
+      im2450: `<circle cx="32" cy="32" r="30" fill="#ede9fe"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#047857"/>
+        <path d="M27 42l5 7 5-7" fill="#d1fae5"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#c78a60"/>
+        <path d="M16 28c0-12 7-18 16-18s16 6 16 18c0 6-2 11-5 13V26c0-6-5-10-11-10s-11 4-11 10v15c-3-2-5-7-5-13z" fill="#1e1b4b"/>
+        <circle cx="32" cy="25" r="12.2" fill="#d8a27a"/>
+        <circle cx="27" cy="25" r="4.1" fill="none" stroke="#4c1d95" stroke-width="1.4"/>
+        <circle cx="37" cy="25" r="4.1" fill="none" stroke="#4c1d95" stroke-width="1.4"/>
+        <circle cx="27" cy="25" r="1.8" fill="#1e1b4b"/><circle cx="37" cy="25" r="1.8" fill="#1e1b4b"/>
+        <path d="${mouthPath}" fill="none" stroke="#581c87" stroke-width="1.8" stroke-linecap="round"/>`,
+      gm2600: `<circle cx="32" cy="32" r="30" fill="#dbeafe"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#1f2937"/>
+        <path d="M28 42l4 10 4-10" fill="#f8fafc"/>
+        <path d="M32 45l-2.2 10 2.2 3 2.2-3z" fill="#2563eb"/>
+        <rect x="27" y="34" width="10" height="9" rx="4" fill="#c9956f"/>
+        <circle cx="32" cy="25" r="13" fill="#dfb08a"/>
+        <path d="M19 24c0-9 6-14 13-14s13 5 13 14c-2-4-6-7-13-7s-11 3-13 7z" fill="#64748b"/>
+        <path d="M22 30c2 5 6 7 10 7s8-2 10-7c-3 2-6 3-10 3s-7-1-10-3z" fill="#64748b" opacity="0.88"/>
+        <circle cx="27" cy="24.5" r="2" fill="#0f172a"/><circle cx="37" cy="24.5" r="2" fill="#0f172a"/>
+        <path d="${mouthPath}" fill="none" stroke="#334155" stroke-width="1.7" stroke-linecap="round"/>`,
+      sgm2700: `<circle cx="32" cy="32" r="30" fill="#d1fae5"/>
+        <path d="M13 58c2-11 9-16 19-16s17 5 19 16" fill="#701a75"/>
+        <rect x="27" y="34" width="10" height="10" rx="4" fill="#701a75"/>
+        <path d="M17 26c0-11 6-16 15-16s15 5 15 16v8c-2 2-4 2-4-2V23c0-5-5-8-11-8s-11 3-11 8v9c0 4-2 4-4 2v-8z" fill="#eab308"/>
+        <circle cx="32" cy="25" r="12.2" fill="#f1cfb2"/>
+        <line x1="23" y1="21.5" x2="29" y2="21.5" stroke="#854d0e" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="35" y1="21.5" x2="41" y2="21.5" stroke="#854d0e" stroke-width="1.3" stroke-linecap="round"/>
+        <circle cx="27" cy="25" r="1.9" fill="#0f172a"/><circle cx="37" cy="25" r="1.9" fill="#0f172a"/>
+        <path d="${mouthPath}" fill="none" stroke="#831843" stroke-width="1.8" stroke-linecap="round"/>`,
+      max3000: `<circle cx="32" cy="32" r="30" fill="#0f172a"/>
+        <circle cx="32" cy="32" r="27" fill="none" stroke="#10b981" stroke-width="1.5" stroke-opacity="0.45"/>
+        <path d="M14 57c2-10 9-15 18-15s16 5 18 15" fill="#1e293b"/>
+        <rect x="27" y="35" width="10" height="8" rx="3" fill="#334155"/>
+        <rect x="19" y="14" width="26" height="23" rx="9" fill="#1e293b" stroke="#10b981" stroke-width="1.8"/>
+        <rect x="22.5" y="21" width="19" height="7" rx="3.5" fill="#022c22"/>
+        <circle cx="27.5" cy="24.5" r="2.2" fill="#34d399"/>
+        <circle cx="36.5" cy="24.5" r="2.2" fill="#34d399"/>
+        <line x1="32" y1="9" x2="32" y2="14" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="32" cy="8.5" r="2" fill="#34d399"/>
+        <path d="${mouthPath}" fill="none" stroke="#34d399" stroke-width="1.7" stroke-linecap="round"/>`
+    };
+    return portraits[diffKey] || portraits.max3000;
+  }
+
+  function applyCoachPersonaUI(diffKey, expr = 'neutral') {
+    const cfg = DIFFICULTY_CFG[diffKey] || DIFFICULTY_CFG.max3000;
+    const playSvg = document.getElementById('coachPortraitSvg');
+    const anSvg = document.getElementById('anPortraitSvg');
+    if (playSvg) playSvg.innerHTML = getCoachPortraitSvg(diffKey, expr);
+    if (anSvg) anSvg.innerHTML = getCoachPortraitSvg(diffKey, expr);
+    const bName = document.getElementById('coachBannerName');
+    const bElo = document.getElementById('coachBannerElo');
+    const bStyle = document.getElementById('coachBannerStyle');
+    if (bName) bName.textContent = cfg.name;
+    if (bElo) bElo.textContent = `${cfg.elo} Elo`;
+    if (bStyle) bStyle.textContent = cfg.styleLabel;
+  }
 
   // DOM Elements
   const boardEl = document.getElementById('board');
@@ -2842,11 +3237,8 @@
         : cat === 'blunder' || cat === 'miss' ? '#ef4444'
         : 'var(--primary)';
     }
-    if (mouth) {
-      if (cat === 'blunder' || cat === 'miss' || cat === 'mistake') mouth.setAttribute('d', 'M27 34q5 -3.4 10 0');
-      else if (cat === 'inaccuracy') mouth.setAttribute('d', 'M27 33l10 0');
-      else mouth.setAttribute('d', 'M27 31.5q5 3.8 10 0');
-    }
+    const expr = (cat === 'blunder' || cat === 'miss' || cat === 'mistake') ? 'sad' : (cat === 'inaccuracy' ? 'flat' : 'neutral');
+    applyCoachPersonaUI(getActiveDiffKey(), expr);
     if (coachData && (coachData.problemText || coachData.showBetter)) {
       if (emptyNote) emptyNote.classList.add('hidden');
       coachDetails.classList.remove('hidden');
@@ -3664,13 +4056,51 @@
           const sfRes = await sfAnalyze(state, {
             depth: diffKey === 'max3000' ? 16 : Math.min(14, cfg.depth + 6),
             movetime: diffKey === 'max3000' ? 1500 : Math.min(1000, cfg.timeMs),
-            multiPv: 1,
+            multiPv: diffKey === 'max3000' ? 1 : 3,
             elo: targetElo
           });
-          move = uciToMoveObj(state, sfRes.bestMove);
-          evalWhite = sfRes.evalWhite;
+          let chosenUci = sfRes.bestMove;
+          let chosenEval = sfRes.evalWhite;
+          // Apply distinct playing style among close top engine moves (never blunders)
+          if (diffKey !== 'max3000' && Array.isArray(sfRes.lines) && sfRes.lines.length >= 2) {
+            const topScore = sfRes.lines[0].scoreSideCp || 0;
+            const maxGap = (cfg.styleKey === 'friendly' || cfg.styleKey === 'solid') ? 55 : 35;
+            let bestPref = -Infinity;
+            for (const ln of sfRes.lines) {
+              if ((topScore - (ln.scoreSideCp || 0)) > maxGap) continue;
+              const cand = uciToMoveObj(state, ln.move);
+              if (!cand) continue;
+              const sanC = moveToSAN(state, cand, legal);
+              let pref = (ln.scoreSideCp || 0) * 0.4;
+              if (cfg.styleKey === 'attacking' || cfg.styleKey === 'tactical') {
+                if (sanC.includes('+')) pref += 40;
+                if (cand.captured) pref += 22;
+                if (pieceType(cand.piece) === 'P' && (cand.tr === 3 || cand.tr === 4)) pref += 14;
+              } else if (cfg.styleKey === 'positional' || cfg.styleKey === 'classical') {
+                if (!cand.captured) pref += 20;
+                if (cand.castle) pref += 35;
+                if (pieceType(cand.piece) === 'N' || pieceType(cand.piece) === 'B') pref += 16;
+              } else if (cfg.styleKey === 'endgame') {
+                if (cand.captured && topScore >= 0) pref += 30;
+                if (pieceType(cand.piece) === 'K' && countPiecesTotal(state.board) <= 10) pref += 28;
+              } else if (cfg.styleKey === 'dynamic') {
+                if (pieceType(cand.piece) === 'P' && (cand.tc <= 2 || cand.tc >= 5)) pref += 18;
+                if (!cand.captured && !sanC.includes('+')) pref += 12;
+              } else if (cfg.styleKey === 'solid') {
+                if (cand.castle) pref += 35;
+                if (!cand.captured) pref += 14;
+              }
+              if (pref > bestPref) {
+                bestPref = pref;
+                chosenUci = ln.move;
+                chosenEval = ln.evalWhite;
+              }
+            }
+          }
+          move = uciToMoveObj(state, chosenUci);
+          evalWhite = chosenEval;
           if (engineInfoText) {
-            engineInfoText.textContent = `${sfEngineName} (${targetElo ? `${targetElo} Elo` : 'MAX'}): d${sfRes.depth} · ${(sfRes.nodes / 1000).toFixed(0)}k nodes`;
+            engineInfoText.textContent = `${sfEngineName} · ${cfg.styleLabel} (${targetElo ? `${targetElo} Elo` : 'MAX'}): d${sfRes.depth} · ${(sfRes.nodes / 1000).toFixed(0)}k nodes`;
           }
         } catch (_) {}
       }
@@ -3870,7 +4300,11 @@
   });
   document.getElementById('sideSelect').addEventListener('change', startNewGame);
   document.getElementById('difficultySelect').addEventListener('change', () => {
+    const cfg = getActivePersona();
     renderPlayerBars(getDisplayedState());
+    if (history.length === 0) {
+      setCoachCard('Ready', 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]', `<strong>${cfg.name} (${cfg.styleLabel}):</strong> ${cfg.greeting}`);
+    }
   });
 
   // Tab & Chat Listeners
@@ -4418,7 +4852,11 @@
     }
     const st = anViewIdx === 0 ? anItems[0].stateBefore : anItems[anViewIdx - 1].stateAfter;
     const histSlice = anItems.slice(0, anViewIdx).map(it => ({ stateBefore: it.stateBefore, stateAfter: it.stateAfter, move: it.move, san: it.san, evalWhite: it.evalWhite, coachData: it.coachData }));
-    const reply = evaluateUserIdea(clean, st, histSlice, null);
+    const curItem = anViewIdx > 0 ? anItems[anViewIdx - 1] : null;
+    const withTimes = anItems.filter(it => typeof it.timeSpentSec === 'number' && !isNaN(it.timeSpentSec) && (!curItem || it.col === curItem.col));
+    const avgTimeSec = withTimes.length ? withTimes.reduce((a, b) => a + b.timeSpentSec, 0) / withTimes.length : undefined;
+    const extraCtx = curItem && typeof curItem.timeSpentSec === 'number' ? { timeSpentSec: curItem.timeSpentSec, avgTimeSec } : {};
+    const reply = evaluateUserIdea(clean, st, histSlice, null, extraCtx);
     addAnChatBubble('coach', reply.body, { verdict: reply.verdict, verdictClass: reply.verdictClass });
     if (reply.arrowMove) {
       const arr = [{ fr: reply.arrowMove.fr, fc: reply.arrowMove.fc, tr: reply.arrowMove.tr, tc: reply.arrowMove.tc, color: '#22c55e' }];
@@ -5048,7 +5486,7 @@
     const turningPoints = [];
     const gameRows = [];
 
-    function processNextGame() {
+    async function processNextGame() {
       if (gIdx >= games.length) {
         progWrap.classList.add('hidden');
         const n = games.length;
@@ -5263,18 +5701,42 @@
       for (const mi of toAnalyze) {
         const mv = g.moves[mi];
         const moveNum = Math.floor(mi / 2) + 1;
-        const beforeRes = searchBestMove(mv.stateBefore, 2, 0, 220);
-        const beforeCp = beforeRes.evalWhite * sign;
-        const mKey = moveKey(mv.move);
-        const playedEntry = beforeRes.scoredMoves.find(sm => moveKey(sm.move) === mKey);
-        let afterCp;
-        if (playedEntry) {
-          afterCp = playedEntry.score; // exact same search horizon as beforeCp!
-        } else {
-          const afterRes = generateLegalMoves(mv.stateAfter).length === 0
-            ? { evalWhite: isInCheck(mv.stateAfter.board, mv.stateAfter.turn) ? (mv.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0 }
-            : searchBestMove(mv.stateAfter, Math.max(1, beforeRes.depth - 1), 0, 120);
-          afterCp = afterRes.evalWhite * sign;
+        let beforeCp = null, afterCp = null, bestMoveForNote = null;
+
+        if (sfAvailable) {
+          try {
+            const bSf = await sfAnalyze(mv.stateBefore, { depth: 8, multiPv: 1, movetime: 260, depthCap: true });
+            const playedKey = `${sqToName(mv.move.fr, mv.move.fc)}${sqToName(mv.move.tr, mv.move.tc)}${(mv.move.promo || '').toLowerCase()}`;
+            beforeCp = (bSf.noScore ? 0 : bSf.evalWhite) * sign;
+            bestMoveForNote = uciToMoveObj(mv.stateBefore, bSf.bestMove);
+
+            if (bSf.bestMove && bSf.bestMove === playedKey) {
+              afterCp = beforeCp; // exact top engine move — zero extra search needed!
+            } else if (generateLegalMoves(mv.stateAfter).length === 0) {
+              afterCp = (isInCheck(mv.stateAfter.board, mv.stateAfter.turn) ? (mv.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0) * sign;
+            } else {
+              const aSf = await sfAnalyze(mv.stateAfter, { depth: 8, multiPv: 1, movetime: 240, depthCap: true });
+              afterCp = (aSf.noScore ? bSf.evalWhite : aSf.evalWhite) * sign;
+            }
+          } catch (_) {
+            beforeCp = null; afterCp = null;
+          }
+        }
+
+        if (beforeCp === null || afterCp === null) {
+          const beforeRes = searchBestMove(mv.stateBefore, 2, 0, 220);
+          beforeCp = beforeRes.evalWhite * sign;
+          bestMoveForNote = beforeRes.move;
+          const mKey = moveKey(mv.move);
+          const playedEntry = beforeRes.scoredMoves.find(sm => moveKey(sm.move) === mKey);
+          if (playedEntry) {
+            afterCp = playedEntry.score; // exact same search horizon as beforeCp!
+          } else {
+            const afterRes = generateLegalMoves(mv.stateAfter).length === 0
+              ? { evalWhite: isInCheck(mv.stateAfter.board, mv.stateAfter.turn) ? (mv.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0 }
+              : searchBestMove(mv.stateAfter, Math.max(1, beforeRes.depth - 1), 0, 120);
+            afterCp = afterRes.evalWhite * sign;
+          }
         }
         if (afterCp < minEvalForPlayer) minEvalForPlayer = afterCp;
         if (afterCp > maxEvalForPlayer) maxEvalForPlayer = afterCp;
@@ -5315,7 +5777,7 @@
 
         if (kind === 'Blunder' || kind === 'Miss' || (kind === 'Mistake' && loss >= 200)) {
           const bestLegal = generateLegalMoves(mv.stateBefore);
-          const bestSan = beforeRes.move ? moveToSAN(mv.stateBefore, beforeRes.move, bestLegal) : '';
+          const bestSan = bestMoveForNote ? moveToSAN(mv.stateBefore, bestMoveForNote, bestLegal) : '';
           turningPoints.push({
             opponent: oppName,
             moveLabel: `${moveNum}${pCol === 'w' ? '.' : '...'} ${mv.san}`,
