@@ -1011,7 +1011,7 @@
               <span id="trainSourceText" class="text-[10px] text-[var(--muted-foreground)] truncate max-w-[35%]"></span>
             </div>
 
-            <div class="board-wrap">
+            <div class="relative w-full">
               <div id="trainBoard" class="board-grid"></div>
               <svg id="trainArrowSvg" class="arrow-layer" viewBox="0 0 800 800"></svg>
             </div>
@@ -6831,11 +6831,16 @@
     renderTrainStatsAndList();
   }
 
-  function renderTrainBoardInteractive(arrowsList = []) {
+  let trainLastMove = null;
+  let trainLastArrows = [];
+
+  function renderTrainBoardInteractive(arrowsList = [], lastMove = null) {
     const boardElT = document.getElementById('trainBoard');
     const svgElT = document.getElementById('trainArrowSvg');
     if (!boardElT || !trainState) return;
-    renderMiniBoard(boardElT, svgElT, trainState, null, trainFlipped, arrowsList);
+    trainLastArrows = arrowsList;
+    trainLastMove = lastMove;
+    renderMiniBoard(boardElT, svgElT, trainState, lastMove, trainFlipped, arrowsList);
     if (trainMode !== 'retry' || trainSolvedCurrent) return;
     const legal = generateLegalMoves(trainState);
     const selectedTargets = trainSelectedSq
@@ -6876,14 +6881,15 @@
         const fb = document.getElementById('trainFeedback');
         if (cleanPlayed === cleanBest) {
           trainSolvedCurrent = true;
-          playSound('check');
+          trainState = applyMove(trainState, mv);
+          playSound(mv.captured ? 'capture' : 'move');
           recordDrillResult(drill, true);
           if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">Correct! ${escapeCoachHtml(drill.bestSan)}</span> — ${escapeCoachHtml(drill.why)}`;
-          renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }]);
+          renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }], mv);
         } else {
           recordDrillResult(drill, false);
           if (fb) fb.innerHTML = `<span class="text-rose-400 font-bold">${escapeCoachHtml(san)} isn't the strongest move here.</span> Try again — or click <strong>Hint</strong> / <strong>Solve</strong>.`;
-          renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#ef4444' }]);
+          renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#ef4444' }], null);
         }
         return;
       }
@@ -6937,7 +6943,10 @@
           });
           const legal = generateLegalMoves(trainState);
           const bestMv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''));
-          if (bestMv) renderTrainBoardInteractive([{ fr: bestMv.fr, fc: bestMv.fc, tr: bestMv.tr, tc: bestMv.tc, color: '#22c55e' }]);
+          if (bestMv) {
+            trainState = applyMove(trainState, bestMv);
+            renderTrainBoardInteractive([{ fr: bestMv.fr, fc: bestMv.fc, tr: bestMv.tr, tc: bestMv.tc, color: '#22c55e' }], bestMv);
+          }
           fb.innerHTML = correct
             ? `<span class="text-emerald-400 font-bold">Nice! ${escapeCoachHtml(drill.bestSan)} avoids the trap.</span> ${escapeCoachHtml(drill.why)}`
             : `<span class="text-rose-400 font-bold">${escapeCoachHtml(opts[k])} was the mistake.</span> Better was <strong>${escapeCoachHtml(drill.bestSan)}</strong> — ${escapeCoachHtml(drill.why)}`;
@@ -6948,7 +6957,7 @@
       preventWrap.classList.add('hidden');
       fb.innerHTML = `Find the better move instead of <span class="font-mono font-bold">${escapeCoachHtml(drill.sanPlayed)}</span>. Click a piece and destination square.`;
     }
-    renderTrainBoardInteractive([]);
+    renderTrainBoardInteractive([], null);
     renderTrainStatsAndList();
   }
 
@@ -6963,7 +6972,7 @@
   const trainFlipBtn = document.getElementById('trainFlipBtn');
   if (trainFlipBtn) trainFlipBtn.addEventListener('click', () => {
     trainFlipped = !trainFlipped;
-    renderTrainBoardInteractive([]);
+    renderTrainBoardInteractive(trainLastArrows, trainLastMove);
   });
 
   document.getElementById('trainModeRetryBtn').addEventListener('click', () => {
@@ -6994,10 +7003,15 @@
     if (!cur || !trainState) return;
     const drill = cur.drill;
     const legal = generateLegalMoves(trainState);
-    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''));
+    const mv = !trainSolvedCurrent
+      ? legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''))
+      : trainLastMove;
+    if (!trainSolvedCurrent && mv) {
+      trainState = applyMove(trainState, mv);
+    }
     trainSolvedCurrent = true;
     document.getElementById('trainFeedback').innerHTML = `<span class="text-emerald-400 font-bold">Solution: ${escapeCoachHtml(drill.bestSan)}</span> — ${escapeCoachHtml(drill.why)}`;
-    renderTrainBoardInteractive(mv ? [{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }] : []);
+    renderTrainBoardInteractive(mv ? [{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }] : [], mv || null);
   });
   document.getElementById('trainResetBankBtn').addEventListener('click', () => {
     saveMistakeBank([]);
