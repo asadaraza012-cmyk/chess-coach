@@ -516,17 +516,25 @@
           </div>
         </div>
 
-        <!-- Optional Username Quick Fetch -->
-        <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr_auto] gap-2 items-center pt-1">
+        <!-- Optional Username Fetch (1–100 games) -->
+        <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr_92px_auto] gap-2 items-center pt-1">
           <select id="anPlatform" aria-label="Platform" class="text-xs font-medium px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
             <option value="chesscom">Chess.com</option>
             <option value="lichess">Lichess</option>
           </select>
-          <input id="anUsername" type="text" placeholder="Optional: fetch latest game by username (e.g. Hikaru, DrNykterstein)" class="text-xs px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
-          <button id="anFetchBtn" class="text-xs font-semibold px-3 py-1.5 rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 cursor-pointer whitespace-nowrap">Fetch Latest Game</button>
+          <input id="anUsername" type="text" placeholder="Username (e.g. Hikaru, DrNykterstein)" class="text-xs px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+          <input id="anCount" type="number" inputmode="numeric" min="1" max="100" value="1" aria-label="Number of games (1 to 100)" title="Exact number of games to fetch (1–100)" placeholder="1–100" class="text-xs font-mono px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+          <button id="anFetchBtn" class="text-xs font-semibold px-3 py-1.5 rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 cursor-pointer whitespace-nowrap">Fetch Games</button>
         </div>
 
         <div id="anStatus" class="hidden text-xs px-3 py-2 rounded-lg border"></div>
+        <div id="anFetchedWrap" class="hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] px-1">
+            <span id="anFetchedTitle" class="font-semibold text-[var(--foreground)]">Fetched Games</span>
+            <button id="anFetchedClearBtn" type="button" class="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Hide list</button>
+          </div>
+          <div id="anFetchedList" class="move-scroll max-h-48 overflow-y-auto space-y-1 text-xs"></div>
+        </div>
 
         <!-- PGN Textarea -->
         <textarea id="anPgnInput" rows="3" placeholder='Paste PGN here (supports [%clk H:MM:SS] clock tags for time usage chart)…' class="w-full font-mono text-[11px] p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y"></textarea>
@@ -735,18 +743,13 @@
           <button id="swotDemoBtn" class="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 cursor-pointer">Load Demo Report (20 Games)</button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-[125px_1fr_148px_auto] gap-2 items-center">
+        <div class="grid grid-cols-1 sm:grid-cols-[125px_1fr_110px_auto] gap-2 items-center">
           <select id="swotPlatform" aria-label="Platform" class="text-xs font-medium px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
             <option value="chesscom">Chess.com</option>
             <option value="lichess">Lichess</option>
           </select>
           <input id="swotUsername" type="text" placeholder="Enter player username (e.g. MagnusCarlsen, GothamChess)" class="text-xs px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
-          <select id="swotCount" aria-label="Number of recent games" class="text-xs font-medium px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
-            <option value="10">Last 10 games</option>
-            <option value="20" selected>Last 20 games</option>
-            <option value="30">Last 30 games</option>
-            <option value="50">Last 50 games</option>
-          </select>
+          <input id="swotCount" type="number" inputmode="numeric" min="1" max="100" value="20" aria-label="Number of recent games (1 to 100)" title="Exact number of recent games to analyze (1–100)" placeholder="1–100 games" class="text-xs font-mono px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
           <button id="swotRunBtn" class="text-xs font-semibold px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm whitespace-nowrap">Generate SWOT</button>
         </div>
 
@@ -758,7 +761,7 @@
               <label for="swotPgnPlayer" class="text-[11px] text-[var(--muted-foreground)]">Focus player name (optional):</label>
               <input id="swotPgnPlayer" type="text" placeholder="Matches White/Black header" class="text-xs px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
             </div>
-            <textarea id="swotMultiPgn" rows="4" placeholder="Paste 10–50 PGN games separated by blank lines…" class="w-full font-mono text-[11px] p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y"></textarea>
+            <textarea id="swotMultiPgn" rows="4" placeholder="Paste 1–100 PGN games separated by blank lines…" class="w-full font-mono text-[11px] p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)] resize-y"></textarea>
             <button id="swotRunPgnBtn" class="text-xs font-semibold px-3 py-1.5 rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 cursor-pointer">Analyze Pasted PGN Games</button>
           </div>
         </details>
@@ -5246,19 +5249,20 @@
 
   async function fetchGamesByUsername(platform, username, limit) {
     if (!username.trim()) throw new Error('Please enter a username.');
+    const safeLimit = Math.max(1, Math.min(100, parseInt(limit, 10) || 1));
     if (sfMode === 'server') {
-      const r = await fetch(`/api/games?platform=${encodeURIComponent(platform)}&username=${encodeURIComponent(username)}&limit=${encodeURIComponent(limit)}`);
+      const r = await fetch(`/api/games?platform=${encodeURIComponent(platform)}&username=${encodeURIComponent(username)}&limit=${encodeURIComponent(safeLimit)}`);
       if (r.ok) {
         const d = await r.json();
         const pgns = d.pgns || parseMultiPGN(d.pgn || '').map(g => g.rawPgn);
         const games = pgns.map(p => parseSinglePGN(p)).filter(g => g.moves.length >= 4);
-        if (games.length > 0) return games.slice(0, limit);
+        if (games.length > 0) return games.slice(0, safeLimit);
       }
     }
     const pgns = platform === 'lichess'
-      ? await fetchLichessPGNs(username, limit)
-      : await fetchChessComPGNs(username, limit);
-    return pgns.map(p => parseSinglePGN(p)).filter(g => g.moves.length >= 4);
+      ? await fetchLichessPGNs(username, safeLimit)
+      : await fetchChessComPGNs(username, safeLimit);
+    return pgns.map(p => parseSinglePGN(p)).filter(g => g.moves.length >= 4).slice(0, safeLimit);
   }
 
   // Clearly-labeled sample demo games (offline fallback & quick tour)
@@ -5911,16 +5915,75 @@
     showInlineStatus(document.getElementById('anStatus'), 'Loaded sample Italian Game PGN with clock timestamps. Click <strong>Analyze Game</strong> to view full report &amp; time graph.', 'info');
   });
 
+  let anFetchedGames = [];
+  let anSelectedFetchedIdx = 0;
+
+  function renderAnFetchedList(searchedUser = '') {
+    const wrap = document.getElementById('anFetchedWrap');
+    const title = document.getElementById('anFetchedTitle');
+    const list = document.getElementById('anFetchedList');
+    if (!wrap || !list) return;
+    if (!anFetchedGames.length || anFetchedGames.length <= 1) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    if (title) title.textContent = `Fetched ${anFetchedGames.length} Games — tap any game to load`;
+    const uLower = searchedUser.trim().toLowerCase();
+    list.innerHTML = anFetchedGames.map((g, i) => {
+      const active = i === anSelectedFetchedIdx;
+      const wMatch = uLower && String(g.white || '').toLowerCase() === uLower;
+      const bMatch = uLower && String(g.black || '').toLowerCase() === uLower;
+      let resBadge = g.result || '*';
+      if (wMatch || bMatch) {
+        if (g.result === '1/2-1/2') resBadge = 'Draw';
+        else if ((wMatch && g.result === '1-0') || (bMatch && g.result === '0-1')) resBadge = 'Win';
+        else if ((wMatch && g.result === '0-1') || (bMatch && g.result === '1-0')) resBadge = 'Loss';
+      }
+      return `<button type="button" data-an-game-idx="${i}" class="w-full text-left px-2.5 py-1.5 rounded-md border transition cursor-pointer flex items-center justify-between gap-2 ${active ? 'bg-[var(--primary)]/15 border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--secondary)]'}">
+        <span class="min-w-0 truncate"><span class="font-mono text-[10px] text-[var(--muted-foreground)] mr-1.5">#${i + 1}</span><span class="font-semibold">${escapeCoachHtml(g.white)}</span> <span class="text-[var(--muted-foreground)]">vs</span> <span class="font-semibold">${escapeCoachHtml(g.black)}</span> <span class="text-[10px] text-[var(--muted-foreground)]">· ${escapeCoachHtml(g.openingName || '')}</span></span>
+        <span class="font-mono text-[10px] font-bold shrink-0 ${resBadge === 'Win' ? 'text-emerald-400' : resBadge === 'Loss' ? 'text-rose-400' : 'text-[var(--muted-foreground)]'}">${escapeCoachHtml(resBadge)}</span>
+      </button>`;
+    }).join('');
+    list.querySelectorAll('[data-an-game-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.anGameIdx, 10) || 0;
+        anSelectedFetchedIdx = idx;
+        const g = anFetchedGames[idx];
+        if (!g) return;
+        document.getElementById('anPgnInput').value = g.rawPgn;
+        renderAnFetchedList(document.getElementById('anUsername').value.trim());
+        showInlineStatus(document.getElementById('anStatus'), `Loaded game #${idx + 1}: <strong>${escapeCoachHtml(g.white)}</strong> vs <strong>${escapeCoachHtml(g.black)}</strong> (${escapeCoachHtml(g.openingName)}). Click <strong>Analyze Game</strong>!`, 'ok');
+      });
+    });
+  }
+
+  const anFetchedClearBtn = document.getElementById('anFetchedClearBtn');
+  if (anFetchedClearBtn) anFetchedClearBtn.addEventListener('click', () => {
+    const wrap = document.getElementById('anFetchedWrap');
+    if (wrap) wrap.classList.add('hidden');
+  });
+
   document.getElementById('anFetchBtn').addEventListener('click', async () => {
     const plat = document.getElementById('anPlatform').value;
     const user = document.getElementById('anUsername').value.trim();
+    const countEl = document.getElementById('anCount');
+    const limit = Math.max(1, Math.min(100, parseInt(countEl ? countEl.value : '1', 10) || 1));
+    if (countEl) countEl.value = String(limit);
     const statusEl = document.getElementById('anStatus');
     if (!user) { showInlineStatus(statusEl, 'Please enter a Chess.com or Lichess username.', 'warn'); return; }
-    showInlineStatus(statusEl, `Fetching latest game for <strong>${user}</strong>…`, 'info');
+    showInlineStatus(statusEl, `Fetching up to <strong>${limit}</strong> game${limit === 1 ? '' : 's'} for <strong>${escapeCoachHtml(user)}</strong>…`, 'info');
     try {
-      const games = await fetchGamesByUsername(plat, user, 1);
+      const games = await fetchGamesByUsername(plat, user, limit);
+      anFetchedGames = games;
+      anSelectedFetchedIdx = 0;
       document.getElementById('anPgnInput').value = games[0].rawPgn;
-      showInlineStatus(statusEl, `Fetched latest game: <strong>${games[0].white}</strong> vs <strong>${games[0].black}</strong> (${games[0].openingName}). Click <strong>Analyze Game</strong>!`, 'ok');
+      renderAnFetchedList(user);
+      if (games.length === 1) {
+        showInlineStatus(statusEl, `Fetched latest game: <strong>${escapeCoachHtml(games[0].white)}</strong> vs <strong>${escapeCoachHtml(games[0].black)}</strong> (${escapeCoachHtml(games[0].openingName)}). Click <strong>Analyze Game</strong>!`, 'ok');
+      } else {
+        showInlineStatus(statusEl, `Fetched <strong>${games.length}</strong> games for <strong>${escapeCoachHtml(user)}</strong>! Loaded game #1 below — tap any game in the list to switch, then click <strong>Analyze Game</strong>.`, 'ok');
+      }
     } catch (err) {
       showInlineStatus(statusEl, `Could not fetch from ${plat === 'lichess' ? 'Lichess' : 'Chess.com'} (${err.message}). If network/CORS is restricted in this preview, paste a PGN below or click <strong>Load Sample Game</strong>.`, 'error');
     }
@@ -6578,7 +6641,9 @@
   document.getElementById('swotRunBtn').addEventListener('click', async () => {
     const plat = document.getElementById('swotPlatform').value;
     const user = document.getElementById('swotUsername').value.trim();
-    const limit = parseInt(document.getElementById('swotCount').value, 10) || 20;
+    const countEl = document.getElementById('swotCount');
+    const limit = Math.max(1, Math.min(100, parseInt(countEl ? countEl.value : '20', 10) || 20));
+    if (countEl) countEl.value = String(limit);
     const statusEl = document.getElementById('swotStatus');
     if (!user) {
       showInlineStatus(statusEl, 'Please enter a Chess.com or Lichess username (or click <strong>Load Demo Report</strong>).', 'warn');
