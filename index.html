@@ -2524,7 +2524,7 @@
     // 1. Follow-up question: "Why it's best", "why?", "why is it good?", "explain", "what does it do?", "then what?"
     const isFollowUpWhy = /\b(why(?:\s+(?:it'?s|is\s+it|is\s+that|that'?s|this\s+is|so))?(?:\s+(?:best|good|better|strong|recommended))?|what\s+does\s+(?:it|that|this)\s+do|how\s+does\s+(?:it|that)\s+help|explain(?:\s+(?:it|that|more|why))?|elaborate|tell\s+me\s+more|and\s+then|then\s+what|what\s+happens\s+after|show\s+line)\b/.test(ql)
       && !parseMoveFromText(q, s)
-      && !/\b(last\s+move|previous\s+move|blunder|mistake|bad|lose|lost)\b/.test(ql);
+      && !/\b(last\s+move|previous\s+move|blunder|mistake|inaccura\w*|bad|wrong|lose|lost)\b/.test(ql);
     if (isFollowUpWhy) {
       const hasCandHere = COACH_CHAT_MEMORY.lastCandFen === curFen && COACH_CHAT_MEMORY.lastCandMove;
       const targetMove = hasCandHere ? COACH_CHAT_MEMORY.lastCandMove : bestMove;
@@ -2791,15 +2791,29 @@
       }
     }
 
-    // 11. Last move / why bad / why blunder
-    if (/(last move|previous move|why was .* bad|what did i miss|why blunder|why mistake|why this move|why not)/.test(ql)) {
-      const lastPlayer = [...historyArr].reverse().find(h => h.coachData);
-      if (!lastPlayer) {
+    // 11. Played move review: "Why be2 is mistake", "why was bc4 bad?", "last move", "why blunder", etc.
+    const asksWhyPlayed = /\b(last move|previous move|my move|what did i miss|why\b.*\b(bad|wrong|mistake|blunder|inaccura\w*|miss|lose|lost|drop\w*)|\b(mistake|blunder|inaccura\w*)\b|why this move|why not)\b/.test(ql);
+    const mentionedPlayed = (() => {
+      const tokens = q.split(/[^a-zA-Z0-9=-]+/).filter(t => t.length >= 2 && t.length <= 7);
+      const lowTokens = new Set(tokens.map(t => t.toLowerCase().replace(/x/g, '')));
+      for (let i = historyArr.length - 1; i >= 0; i--) {
+        const h = historyArr[i];
+        if (!h || !h.coachData || !h.san) continue;
+        const cleanSan = h.san.replace(/[+#!?]/g, '').toLowerCase();
+        if (lowTokens.has(cleanSan) || lowTokens.has(cleanSan.replace(/x/g, ''))) {
+          return h;
+        }
+      }
+      return null;
+    })();
+    if (asksWhyPlayed || mentionedPlayed) {
+      const targetMoveEntry = mentionedPlayed || [...historyArr].reverse().find(h => h.coachData);
+      if (!targetMoveEntry) {
         return finish('last_none', { verdict: persona.name, verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]', body: `No move has been played yet — make a move or ask about any square or opening.`, arrowMove: null });
       }
-      const cd = lastPlayer.coachData;
+      const cd = targetMoveEntry.coachData;
       return finish('last_move', {
-        verdict: `${lastPlayer.san}: ${cd.label} ${cd.glyph}`,
+        verdict: `${targetMoveEntry.san}: ${cd.label} ${cd.glyph}`,
         verdictClass: cd.badgeClass,
         body: `<p>${cd.explanation}</p>` +
               (cd.problemText ? `<p class="mt-1 text-rose-400 text-[11px]"><strong>What went wrong:</strong> ${cd.problemText}</p>` : '') +
