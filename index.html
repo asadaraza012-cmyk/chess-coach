@@ -2119,10 +2119,31 @@
     } else if (pType === 'K' && countPiecesTotal(s.board) <= 12) {
       parts.push(`In this endgame, the king is a fighting piece — <strong>${san}</strong> marches it toward the action on <strong>${dest}</strong>.`);
     } else {
-      parts.push(humanPick(seed, [
-        `<strong>${san}</strong> quietly improves your ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, cutting down their counterplay.`,
-        `By rerouting the ${PIECE_NAMES[pType]} to <strong>${dest}</strong>, <strong>${san}</strong> keeps everything coordinated and flexible.`
-      ]));
+      const afterMv = applyMove(s, m);
+      const afterLegalOwn = generateLegalMoves({ ...afterMv, turn: s.turn });
+      const newMob = afterLegalOwn.filter(lm => lm.fr === m.tr && lm.fc === m.tc).length;
+      const beforeMob = generateLegalMoves(s).filter(lm => lm.fr === m.fr && lm.fc === m.fc).length;
+      const centerBonus = countCenterControl(afterMv.board, s.turn) - countCenterControl(s.board, s.turn);
+      const newlyDefended = (() => {
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          const p = s.board[r][c];
+          if (p && pieceColor(p) === s.turn && !(r === m.fr && c === m.fc) && pieceType(p) !== 'K' && PIECE_VALUES[pieceType(p)] >= 300) {
+            if (isPieceHanging(s.board, r, c, s.turn) && !isPieceHanging(afterMv.board, r, c, s.turn)) {
+              return `${PIECE_NAMES[pieceType(p)]} on <strong>${sqToName(r, c)}</strong>`;
+            }
+          }
+        }
+        return null;
+      })();
+      if (newlyDefended) {
+        parts.push(`<strong>${san}</strong> steps in to defend your hanging ${newlyDefended} from <strong>${dest}</strong>.`);
+      } else if (centerBonus > 0) {
+        parts.push(`<strong>${san}</strong> moves the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, adding control over <strong>${centerBonus}</strong> extra central square${centerBonus > 1 ? 's' : ''}.`);
+      } else if (newMob > beforeMob + 1) {
+        parts.push(`<strong>${san}</strong> activates the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, opening up <strong>${newMob}</strong> legal squares (up from ${beforeMob}).`);
+      } else {
+        parts.push(`<strong>${san}</strong> reroutes the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong> to prepare its next jump.`);
+      }
     }
 
     if (pv && pv.length > 1) {
@@ -2906,29 +2927,52 @@
       });
     }
 
-    // 12. Threat check
-    if (/(threat|opponent|what is he|what is she|danger|attacking me|watch out|blunder check|what does .* want)/.test(ql)) {
+    // 12. Opponent counterplay / threat / prevention / "what does he want"
+    const asksCounterplay = /\b(counterplay|counter|threat\w*|opponent|enemy|his|her|their|he|she|they|black'?s?|white'?s?|want\w*|prevent\w*|stop\w*|danger\w*|attacking\s+me|watch\s+out|blunder\s+check|what\s+can\s+\w+\s+do|reply|respond|response)\b/.test(ql)
+      && !/\b(who\s+is|am\s+i)\b/.test(ql);
+    if (asksCounterplay) {
       const nullState = { board: s.board, turn: opp, castling: s.castling, ep: null, halfmove: s.halfmove + 1, fullmove: s.fullmove };
-      let threatMsg = hangingOwn.length ? `Your <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> is undefended right now. ` : '';
       let threatMove = null;
-      if (!isInCheck(s.board, opp)) {
+      let linesHtml = [];
+      if (hangingOwn.length) {
+        linesHtml.push(`• <strong>Immediate target:</strong> your ${hangingOwn[0].name} on <strong>${hangingOwn[0].sq}</strong> is undefended right now.`);
+      }
+      if (extraCtx.nullSfRes && extraCtx.nullSfRes.top && extraCtx.nullSfRes.top.length) {
+        const oppTops = extraCtx.nullSfRes.top;
+        threatMove = oppTops[0].move;
+        const oppLegal = generateLegalMoves(nullState);
+        oppTops.slice(0, 2).forEach((t, i) => {
+          const sanO = t.san || (t.move ? moveToSAN(nullState, t.move, oppLegal) : '');
+          if (!sanO) return;
+          const motifsO = t.move ? detectMoveMotifs(nullState, t.move) : [];
+          const why = t.move && t.move.captured
+            ? `captures your ${PIECE_NAMES[pieceType(t.move.captured)]} on <strong>${sqToName(t.move.tr, t.move.tc)}</strong>`
+            : motifsO.length ? motifsO[0].text
+            : sanO.includes('+') ? `hits your king with check`
+            : `improves their ${t.move ? PIECE_NAMES[pieceType(t.move.piece)] : 'position'} to <strong>${t.move ? sqToName(t.move.tr, t.move.tc) : ''}</strong>`;
+          linesHtml.push(`• <strong>${i === 0 ? `${oppLabel}'s #1 idea` : 'Alternative'}:</strong> <span class="font-mono font-bold">${sanO}</span> — ${why}.`);
+        });
+      } else if (!isInCheck(s.board, opp)) {
         const oppRes = searchBestMove(nullState, 2, 0, 220);
         if (oppRes.move) {
           const oppLegal = generateLegalMoves(nullState);
           const oppSan = moveToSAN(nullState, oppRes.move, oppLegal);
           threatMove = oppRes.move;
-          if (oppRes.move.captured) {
-            threatMsg += `If it were ${oppLabel}'s turn, <strong>${oppSan}</strong> would capture your ${PIECE_NAMES[pieceType(oppRes.move.captured)]} on <strong>${sqToName(oppRes.move.tr, oppRes.move.tc)}</strong>.`;
-          } else {
-            threatMsg += `${oppLabel}'s sharpest threat is <strong>${oppSan}</strong>${oppRes.pv && oppRes.pv.length > 1 ? ` (<span class="font-mono">${oppRes.pv.slice(0,3).join(' ')}</span>)` : ''}.`;
-          }
+          const why = oppRes.move.captured
+            ? `wins your ${PIECE_NAMES[pieceType(oppRes.move.captured)]} on <strong>${sqToName(oppRes.move.tr, oppRes.move.tc)}</strong>`
+            : `aims to play <span class="font-mono">${(oppRes.pv || [oppSan]).slice(0, 3).join(' ')}</span>`;
+          linesHtml.push(`• <strong>${oppLabel}'s main threat:</strong> <span class="font-mono font-bold">${oppSan}</span> — ${why}.`);
         }
       }
-      if (!threatMsg) threatMsg = `No immediate forced threat right now.`;
-      return finish('threat', {
-        verdict: hangingOwn.length ? 'Hanging Piece!' : 'Threat Check',
+      if (!linesHtml.length) {
+        linesHtml.push(`• No immediate tactical threat or counterplay right now — ${oppLabel} is mostly trying to improve coordination.`);
+      }
+      // If user asked what a specific played/best move prevents, explain what happens if we play passively instead
+      const refReply = bestPv.length > 1 ? `<p class="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Even after best play (<span class="font-mono font-semibold">${bestSan}</span>), ${oppLabel}'s top reply is <span class="font-mono">${bestPv[1]}</span>.</p>` : '';
+      return finish('counterplay', {
+        verdict: hangingOwn.length ? 'Hanging Piece!' : `${oppLabel}'s Counterplay`,
         verdictClass: hangingOwn.length ? 'bg-rose-500/15 text-rose-400 border-rose-500/40' : 'bg-amber-500/15 text-amber-400 border-amber-500/35',
-        body: `<p>${threatMsg}</p>`,
+        body: `<div class="space-y-1 text-[11.5px]">${linesHtml.join('<br>')}</div>${refReply}`,
         arrowMove: bestMove,
         refuteMove: threatMove
       });
@@ -2968,7 +3012,7 @@
         verdictClass: premature && bestEvalCp < 150 ? 'bg-amber-500/15 text-amber-400 border-amber-500/35' : 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40',
         body: premature && bestEvalCp < 150
           ? `<p>Hold off on all-out attacking for a moment: ${!castled ? 'your king is still in the center' : ''}${!castled && undeveloped >= 2 ? ' and ' : ''}${undeveloped >= 2 ? `${undeveloped} minor pieces are still undeveloped` : ''}. Finish developing first or a central counter will bite.</p>`
-          : `<p>Your pieces are ready to press! Look at open files near the ${oppLabel} king, forcing checks, and sacrifices that rip open cover. Engine favors <strong>${bestSan}</strong>.</p>`,
+          : `<p>Your pieces are ready to press! Look at open files near the ${oppLabel} king, forcing checks, and sacrifices that rip open cover. Top move: <strong>${bestSan}</strong>.</p>`,
         arrowMove: bestMove
       });
     }
@@ -2993,26 +3037,59 @@
       });
     }
 
-    // 16. Direct phase-specific plan tailored to actual board state
-    const pOwn = analyzePawnStructure(s.board, col);
-    const mat = computeMaterialReport(s.board, col);
-    const planSteps = [];
-    if (hangingOwn.length) planSteps.push(`Deal with your hanging <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> first.`);
-    if (hangingOpp.length) planSteps.push(`Exploit their undefended <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
-    if (phase === 'opening') {
-      if (undeveloped > 0) planSteps.push(`Bring out your remaining <strong>${undeveloped}</strong> minor piece${undeveloped > 1 ? 's' : ''}.`);
-      if (!castled) planSteps.push(`Castle to protect your king and link your rooks.`);
-    } else if (phase === 'middlegame') {
-      planSteps.push(mat.diff > 0 ? `You're up +${mat.diff} — neutralize counterplay and trade into a won endgame.` : `Fight for central squares and activate your least-active piece.`);
-    } else {
-      planSteps.push(`Centralize your king — king activity decides endgames.`);
-      if (pOwn.passed.length) planSteps.push(`Advance and escort your passed pawn on <strong>${pOwn.passed[0]}</strong>.`);
+    // 16. Position-Grounded Strategic Plan (NEVER outputs generic 1-line filler!)
+    // Anti-repeat guard: if we just gave a plan for this exact FEN, rotate to Top Candidates or Structure & Targets
+    if (COACH_CHAT_MEMORY.lastCandFen !== curFen && COACH_CHAT_MEMORY.lastTopic === 'plan' && COACH_CHAT_MEMORY.lastBestSan === bestSan) {
+      const tops = (engine.top || []).slice(0, 3);
+      if (tops.length >= 2) {
+        const rows = tops.map((t, i) => `<div class="flex items-center justify-between text-[11px] py-0.5"><span><strong>${i + 1}. ${t.san || moveToSAN(s, t.move, legalNow)}</strong></span><span class="font-mono">${typeof t.evalWhite === 'number' ? formatEval(t.evalWhite) : ''}</span></div>`).join('');
+        return finish('compare_auto', {
+          verdict: `Concrete Ideas (${formatEval(engine.evalWhite)})`,
+          verdictClass: 'bg-blue-500/15 text-blue-400 border-blue-500/35',
+          body: `<p>Instead of repeating the plan, here are your top concrete options:</p><div class="rounded bg-[var(--card)] border border-[var(--border)] px-2 py-1 my-1">${rows}</div>`,
+          arrowMove: bestMove
+        });
+      }
     }
+
+    const pOwn = analyzePawnStructure(s.board, col);
+    const pOpp = analyzePawnStructure(s.board, opp);
+    const mat = computeMaterialReport(s.board, col);
+
+    // Find actual least-active non-pawn/non-king piece by name & square
+    let worstPiece = null;
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = s.board[r][c];
+      if (!p || pieceColor(p) !== col) continue;
+      const pt = pieceType(p);
+      if (pt === 'P' || pt === 'K') continue;
+      const mob = legalNow.filter(m => m.fr === r && m.fc === c).length;
+      if (!worstPiece || mob < worstPiece.mob) worstPiece = { name: PIECE_NAMES[pt], sq: sqToName(r, c), mob };
+    }
+    // Find actual open / semi-open files
+    const openFiles = [];
+    for (let c = 0; c < 8; c++) {
+      const fs = isOpenFileForColor(s.board, c, col);
+      if (fs === 'open') openFiles.push(`${FILES[c]}-file`);
+    }
+
+    const planSteps = [];
+    if (hangingOwn.length) planSteps.push(`Protect or move your hanging <strong>${hangingOwn[0].name} on ${hangingOwn[0].sq}</strong> right away.`);
+    if (hangingOpp.length) planSteps.push(`Target ${oppLabel}'s undefended <strong>${hangingOpp[0].name} on ${hangingOpp[0].sq}</strong>.`);
+    if (phase === 'opening' && !castled) planSteps.push(`Castle soon to get your king out of the center and link your rooks.`);
+    if (worstPiece && worstPiece.mob <= 4) planSteps.push(`Improve your quietest piece: the <strong>${worstPiece.name} on ${worstPiece.sq}</strong> (only ${worstPiece.mob} move${worstPiece.mob === 1 ? '' : 's'}).`);
+    if (openFiles.length) planSteps.push(`Contest the open <strong>${openFiles.slice(0, 2).join(' & ')}</strong> with your rooks.`);
+    if (pOwn.passed.length) planSteps.push(`Support your passed pawn on <strong>${pOwn.passed[0]}</strong>.`);
+    else if (pOpp.isolated.length) planSteps.push(`Put pressure on ${oppLabel}'s isolated <strong>${pOpp.isolated[0]}</strong>.`);
+    if (extraCtx.nullSfRes && extraCtx.nullSfRes.san) {
+      planSteps.push(`Keep an eye on ${oppLabel}'s idea <span class="font-mono font-bold">${extraCtx.nullSfRes.san}</span>.`);
+    }
+    if (bestSan) planSteps.push(`Top concrete move right now: <strong>${bestSan}</strong>${mat.diff > 0 ? ` (you're up +${mat.diff} in material)` : mat.diff < 0 ? ` (down ${mat.diff} — stay active)` : ''}.`);
+
     return finish('plan', {
       verdict: `${phase.charAt(0).toUpperCase() + phase.slice(1)} Plan (${formatEval(engine.evalWhite)})`,
       verdictClass: 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]',
-      body: `<ul class="list-disc pl-4 space-y-0.5 text-[11px]">${planSteps.slice(0, 3).map(x => `<li>${x}</li>`).join('')}</ul>` +
-            `<p class="mt-1.5 text-[11px] text-[var(--muted-foreground)]">Ask me about any specific move (<em>"Is Bc4 good?"</em>), square (<em>"Is d5 safe?"</em>), piece (<em>"Where should my knight go?"</em>), or <em>"Who is better?"</em></p>`,
+      body: `<ul class="list-disc pl-4 space-y-1 text-[11.5px]">${planSteps.slice(0, 3).map(x => `<li>${x}</li>`).join('')}</ul>`,
       arrowMove: bestMove
     });
   }
@@ -3740,7 +3817,38 @@
         }
       }
     }
-    return { sfRes, candSfRes };
+    // Compute real opponent counterplay / threat via fast Stockfish null-move search when relevant
+    let nullSfRes = null;
+    const needsCounterplay = /\b(counterplay|counter|threat\w*|opponent|enemy|his|her|their|he|she|they|black'?s?|white'?s?|want\w*|prevent\w*|stop\w*|danger\w*|watch\s+out|reply|respond|response|plan|strategy|idea)\b/i.test(userText);
+    const opp = oppColor(s.turn);
+    if (needsCounterplay && !isInCheck(s.board, opp)) {
+      const nullState = { board: s.board, turn: opp, castling: s.castling, ep: null, halfmove: s.halfmove + 1, fullmove: s.fullmove };
+      const nullFen = stateToFEN(nullState);
+      const cachedNull = sfChatCache.get(nullFen);
+      if (cachedNull && cachedNull.top && cachedNull.top.length) {
+        nullSfRes = cachedNull;
+      } else {
+        try {
+          const oppLegal = generateLegalMoves(nullState);
+          const nr = await sfAnalyze(nullState, { depth: 10, multiPv: 2, movetime: 380, depthCap: true });
+          const nBest = uciToMoveObj(nullState, nr.bestMove);
+          nullSfRes = {
+            fen: nullFen,
+            move: nBest,
+            evalWhite: nr.evalWhite,
+            san: nBest ? moveToSAN(nullState, nBest, oppLegal) : '',
+            pv: pvUciToSan(nullState, nr.pv),
+            top: (nr.lines || []).map(ln => {
+              const m = uciToMoveObj(nullState, ln.move);
+              return m ? { move: m, san: moveToSAN(nullState, m, oppLegal), scoreCp: ln.scoreSideCp, evalWhite: ln.evalWhite } : null;
+            }).filter(Boolean)
+          };
+          if (sfChatCache.size > 40) sfChatCache.delete(sfChatCache.keys().next().value);
+          sfChatCache.set(nullFen, nullSfRes);
+        } catch (_) {}
+      }
+    }
+    return { sfRes, candSfRes, nullSfRes };
   }
 
   let chatBusy = false;
