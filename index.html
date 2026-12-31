@@ -433,31 +433,33 @@
             <div class="min-w-0">
               <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center gap-1.5">
                 Interactive Coach
-                <span id="aiActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/35">AI</span>
+                <span id="aiActiveBadge" class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/35">Free AI</span>
               </div>
               <div class="text-[10px] text-[var(--muted-foreground)] truncate">Share a move or plan — I'll evaluate it live</div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <button id="aiSettingsBtn" type="button" title="Optional LLM AI Coach (Gemini / OpenAI)" class="text-[10px] font-medium px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">AI Key</button>
+              <button id="aiSettingsBtn" type="button" title="Choose AI Coach Mode (Free No-Key AI, Local, or BYO Key)" class="text-[10px] font-medium px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">AI Mode</button>
               <button id="clearChatBtn" class="text-[10px] font-medium px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Clear</button>
             </div>
           </div>
 
-          <!-- Optional BYO API Key AI Drawer -->
+          <!-- AI Coach Mode Drawer (Free No-Key AI default, optional BYO API Key) -->
           <div id="aiSettingsDrawer" class="hidden px-3 py-2 bg-[var(--background)] border-b border-[var(--border)] space-y-1.5 text-[11px]">
             <div class="flex items-center justify-between">
-              <span class="font-semibold text-[var(--foreground)]">Optional LLM Coach (Stockfish-grounded)</span>
-              <button id="aiClearKeyBtn" type="button" class="text-[10px] text-rose-400 hover:underline cursor-pointer">Remove</button>
+              <span class="font-semibold text-[var(--foreground)]">AI Coach Mode (Stockfish-grounded)</span>
+              <button id="aiClearKeyBtn" type="button" class="text-[10px] text-rose-400 hover:underline cursor-pointer">Reset to Free</button>
             </div>
-            <div class="grid grid-cols-[100px_1fr] gap-1.5">
+            <div class="grid grid-cols-[1fr] gap-1.5">
               <select id="aiProviderSelect" class="text-[11px] px-1.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
-                <option value="gemini">Gemini</option>
-                <option value="openai">OpenAI</option>
+                <option value="free">Free AI (No API key needed)</option>
+                <option value="local">Local Stockfish Coach only (Offline)</option>
+                <option value="gemini">Gemini (Your API key)</option>
+                <option value="openai">OpenAI (Your API key)</option>
               </select>
-              <input id="aiApiKeyInput" type="password" placeholder="Paste API key (stored in browser only)" class="text-[11px] px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+              <input id="aiApiKeyInput" type="password" placeholder="Optional API key (stored in browser only)" class="hidden text-[11px] px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
             </div>
             <div class="flex items-center justify-between gap-2">
-              <span id="aiKeyStatus" class="text-[10px] text-[var(--muted-foreground)] truncate">Local Stockfish coach active (free)</span>
+              <span id="aiKeyStatus" class="text-[10px] text-[var(--muted-foreground)] truncate">Free AI active (no key needed)</span>
               <button id="aiSaveKeyBtn" type="button" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Save</button>
             </div>
           </div>
@@ -7054,9 +7056,18 @@
     mo.observe(swotObsTarget, { attributes: true, attributeFilter: ['class'] });
   }
 
-  // --- Optional BYO API Key LLM Coach (Gemini / OpenAI, Stockfish-grounded) ---
+  // --- AI Coach (Free No-Key AI default via Pollinations.ai, Local Offline, or optional BYO Gemini/OpenAI key) ---
   function loadAiCfg() {
-    try { return JSON.parse(localStorage.getItem(AI_CFG_KEY) || '{}'); } catch (_) { return {}; }
+    try {
+      const saved = JSON.parse(localStorage.getItem(AI_CFG_KEY) || '{}');
+      return { provider: saved.provider || 'free', apiKey: saved.apiKey || '' };
+    } catch (_) {
+      return { provider: 'free', apiKey: '' };
+    }
+  }
+  function syncAiKeyInputVisibility(provider) {
+    const inp = document.getElementById('aiApiKeyInput');
+    if (inp) inp.classList.toggle('hidden', provider === 'free' || provider === 'local');
   }
   function syncAiCfgUI() {
     const cfg = loadAiCfg();
@@ -7064,27 +7075,48 @@
     const inp = document.getElementById('aiApiKeyInput');
     const st = document.getElementById('aiKeyStatus');
     const bd = document.getElementById('aiActiveBadge');
-    if (sel && cfg.provider) sel.value = cfg.provider;
-    if (inp) inp.value = cfg.apiKey ? '••••••••••••' : '';
-    const active = !!cfg.apiKey;
-    if (st) st.textContent = active ? `${cfg.provider === 'openai' ? 'OpenAI' : 'Gemini'} AI active (Stockfish-grounded)` : 'Local Stockfish coach active (free)';
-    if (bd) bd.classList.toggle('hidden', !active);
+    const needsKey = cfg.provider === 'gemini' || cfg.provider === 'openai';
+    if (sel) sel.value = cfg.provider;
+    if (inp) inp.value = (needsKey && cfg.apiKey) ? '••••••••••••' : '';
+    syncAiKeyInputVisibility(cfg.provider);
+
+    if (cfg.provider === 'free') {
+      if (st) st.textContent = 'Free AI active — no API key needed';
+      if (bd) { bd.textContent = 'Free AI'; bd.classList.remove('hidden'); }
+    } else if (cfg.provider === 'local') {
+      if (st) st.textContent = 'Local Stockfish Coach only (offline)';
+      if (bd) bd.classList.add('hidden');
+    } else if (cfg.apiKey) {
+      if (st) st.textContent = `${cfg.provider === 'openai' ? 'OpenAI' : 'Gemini'} AI active (Stockfish-grounded)`;
+      if (bd) { bd.textContent = cfg.provider === 'openai' ? 'OpenAI' : 'Gemini'; bd.classList.remove('hidden'); }
+    } else {
+      if (st) st.textContent = 'Paste a key or switch to Free AI';
+      if (bd) bd.classList.add('hidden');
+    }
   }
   syncAiCfgUI();
   const aiBtn = document.getElementById('aiSettingsBtn');
   if (aiBtn) aiBtn.addEventListener('click', () => document.getElementById('aiSettingsDrawer').classList.toggle('hidden'));
+  const aiSel = document.getElementById('aiProviderSelect');
+  if (aiSel) aiSel.addEventListener('change', () => syncAiKeyInputVisibility(aiSel.value));
   const aiSave = document.getElementById('aiSaveKeyBtn');
   if (aiSave) aiSave.addEventListener('click', () => {
     const provider = document.getElementById('aiProviderSelect').value;
     const rawKey = document.getElementById('aiApiKeyInput').value.trim();
-    if (!rawKey || rawKey.startsWith('••')) return;
-    localStorage.setItem(AI_CFG_KEY, JSON.stringify({ provider, apiKey: rawKey }));
+    const prev = loadAiCfg();
+    if (provider === 'free' || provider === 'local') {
+      localStorage.setItem(AI_CFG_KEY, JSON.stringify({ provider, apiKey: '' }));
+    } else {
+      const apiKeyToSave = (!rawKey || rawKey.startsWith('••')) ? prev.apiKey : rawKey;
+      if (!apiKeyToSave) return;
+      localStorage.setItem(AI_CFG_KEY, JSON.stringify({ provider, apiKey: apiKeyToSave }));
+    }
     syncAiCfgUI();
     document.getElementById('aiSettingsDrawer').classList.add('hidden');
   });
   const aiClear = document.getElementById('aiClearKeyBtn');
   if (aiClear) aiClear.addEventListener('click', () => {
-    localStorage.removeItem(AI_CFG_KEY);
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify({ provider: 'free', apiKey: '' }));
     syncAiCfgUI();
   });
 
@@ -7094,7 +7126,8 @@
 
   async function askLlmCoach(question, s, historyArr, extraCtx = {}, cachedBefore = null) {
     const cfg = loadAiCfg();
-    if (!cfg || !cfg.apiKey) return null;
+    if (!cfg || cfg.provider === 'local') return null;
+    if ((cfg.provider === 'gemini' || cfg.provider === 'openai') && !cfg.apiKey) return null;
 
     const fen = stateToFEN(s);
     const col = s.turn;
@@ -7153,7 +7186,26 @@ Student question: "${question}"`;
       const timer = setTimeout(() => controller.abort(), 14000);
       let rawText = '';
 
-      if (cfg.provider === 'openai') {
+      if (cfg.provider === 'free') {
+        const res = await fetch('https://text.pollinations.ai/openai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'openai',
+            temperature: 0.4,
+            max_tokens: 240,
+            messages: [
+              { role: 'system', content: sysPrompt },
+              { role: 'user', content: userPrompt }
+            ]
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        rawText = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+      } else if (cfg.provider === 'openai') {
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -7205,8 +7257,9 @@ Student question: "${question}"`;
         if (mentioned) arrowMove = mentioned;
       }
 
+      const providerLabel = cfg.provider === 'free' ? 'Free AI' : (cfg.provider === 'openai' ? 'OpenAI' : 'Gemini');
       return {
-        verdict: `${cfg.provider === 'openai' ? 'OpenAI' : 'Gemini'} + Stockfish`,
+        verdict: `${providerLabel} + Stockfish`,
         verdictClass: 'bg-emerald-500/15 text-emerald-700 border border-emerald-500/30',
         body: htmlBody,
         arrowMove,
