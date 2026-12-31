@@ -2043,41 +2043,91 @@
     return motifs;
   }
 
+  function humanPick(seedStr, list) {
+    let h = 0;
+    const s = String(seedStr || '');
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return list[Math.abs(h) % list.length];
+  }
+
+  function describeEvalSwing(beforeCp, afterCp) {
+    const bucket = (cp) => {
+      if (cp >= MATE_SCORE - 100) return 'forced mate for you';
+      if (cp <= -MATE_SCORE + 100) return 'forced mate against you';
+      if (cp >= 400) return 'completely winning';
+      if (cp >= 180) return 'clearly better';
+      if (cp >= 70) return 'slightly better';
+      if (cp <= -400) return 'completely lost';
+      if (cp <= -180) return 'clearly worse';
+      if (cp <= -70) return 'slightly worse';
+      return 'about equal';
+    };
+    const b = bucket(beforeCp), a = bucket(afterCp);
+    return b === a ? '' : `That shifts the position from <strong>${b}</strong> to <strong>${a}</strong>.`;
+  }
+
   function explainWhyBestMove(s, m, san, pv) {
     if (!m) return '';
     const pType = pieceType(m.piece);
     const dest = sqToName(m.tr, m.tc);
     const from = sqToName(m.fr, m.fc);
     const motifs = detectMoveMotifs(s, m);
+    const seed = `${san}-${m.fr}${m.fc}${m.tr}${m.tc}-${s.fullmove || 1}`;
     const parts = [];
 
     if (san.includes('#')) {
-      parts.push(`<strong>${san}</strong> delivers immediate checkmate.`);
+      parts.push(humanPick(seed, [
+        `<strong>${san}</strong> wraps up the game on the spot — checkmate!`,
+        `Clean finish: <strong>${san}</strong> is checkmate.`
+      ]));
     } else if (m.castle) {
-      parts.push(`<strong>${san}</strong> tucks the king safely ${m.castle === 'K' ? 'kingside' : 'queenside'} and connects the rooks.`);
+      const side = m.castle === 'K' ? 'kingside' : 'queenside';
+      parts.push(humanPick(seed, [
+        `<strong>${san}</strong> gets your king safely out of the firing line on the ${side} and finally brings the rook into the game.`,
+        `Good timing to castle ${side} with <strong>${san}</strong> — your king is safe now and your rooks can work together.`
+      ]));
     } else if (m.promo) {
-      parts.push(`<strong>${san}</strong> promotes the pawn on <strong>${dest}</strong> for decisive material.`);
+      parts.push(`<strong>${san}</strong> promotes your pawn on <strong>${dest}</strong> — that's a game-changing jump in material.`);
     } else if (m.captured) {
       const capName = PIECE_NAMES[pieceType(m.captured)];
       const wasFree = !isSquareAttacked(s.board, m.tr, m.tc, oppColor(s.turn));
-      parts.push(`<strong>${san}</strong> captures the ${wasFree ? 'undefended ' : ''}${capName} on <strong>${dest}</strong>${motifs.length ? ` and ${motifs[0].text}` : ''}.`);
+      const extra = motifs.length ? ` while it also ${motifs[0].text}` : '';
+      parts.push(humanPick(seed, [
+        `<strong>${san}</strong> grabs the ${wasFree ? 'hanging ' : ''}${capName} on <strong>${dest}</strong>${extra}.`,
+        `Taking on <strong>${dest}</strong> with <strong>${san}</strong> wins the ${wasFree ? 'undefended ' : ''}${capName}${extra}.`
+      ]));
     } else if (san.includes('+')) {
       const extra = motifs.find(x => x.kind === 'fork' || x.kind === 'threat');
-      parts.push(`<strong>${san}</strong> gives check${extra ? ` and ${extra.text}` : ', seizing tempo and forcing the king or a defender to move'}.`);
+      parts.push(extra
+        ? `<strong>${san}</strong> lands with check and ${extra.text} — forcing your opponent onto the back foot.`
+        : humanPick(seed, [
+            `<strong>${san}</strong> throws in a strong check, gaining tempo and putting real pressure on their king.`,
+            `With <strong>${san}</strong>, they have to answer the check first, which keeps you in the driver's seat.`
+          ]));
     } else if (motifs.length) {
-      parts.push(`<strong>${san}</strong> ${motifs[0].text}${motifs.length > 1 ? `, and also ${motifs[1].text}` : ''}.`);
+      parts.push(`<strong>${san}</strong> ${motifs[0].text}${motifs.length > 1 ? ` — and as a bonus, it ${motifs[1].text}` : ''}.`);
     } else if ((pType === 'N' || pType === 'B') && m.fr === (s.turn === 'w' ? 7 : 0)) {
-      parts.push(`<strong>${san}</strong> brings the ${PIECE_NAMES[pType]} off the back rank from ${from} to <strong>${dest}</strong>, eyeing central squares.`);
+      parts.push(humanPick(seed, [
+        `<strong>${san}</strong> gets the ${PIECE_NAMES[pType]} off the back rank and puts it to work toward the center from <strong>${dest}</strong>.`,
+        `Bringing the ${PIECE_NAMES[pType]} to <strong>${dest}</strong> with <strong>${san}</strong> gives you smoother piece harmony right away.`
+      ]));
     } else if (pType === 'P' && (m.tr === 3 || m.tr === 4) && (m.tc === 3 || m.tc === 4)) {
-      parts.push(`<strong>${san}</strong> stakes out central space on <strong>${dest}</strong> and opens diagonals for development.`);
+      parts.push(humanPick(seed, [
+        `<strong>${san}</strong> claims useful central space on <strong>${dest}</strong> and opens fresh diagonals for your bishops.`,
+        `Pushing <strong>${san}</strong> plants a flag in the center and gives your pieces more room to breathe.`
+      ]));
     } else if (pType === 'K' && countPiecesTotal(s.board) <= 12) {
-      parts.push(`<strong>${san}</strong> activates the king for the endgame toward <strong>${dest}</strong>.`);
+      parts.push(`In this endgame, the king is a fighting piece — <strong>${san}</strong> marches it toward the action on <strong>${dest}</strong>.`);
     } else {
-      parts.push(`<strong>${san}</strong> repositions the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, improving coordination and restricting counterplay.`);
+      parts.push(humanPick(seed, [
+        `<strong>${san}</strong> quietly improves your ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, cutting down their counterplay.`,
+        `By rerouting the ${PIECE_NAMES[pType]} to <strong>${dest}</strong>, <strong>${san}</strong> keeps everything coordinated and flexible.`
+      ]));
     }
 
     if (pv && pv.length > 1) {
-      parts.push(`Key line: <span class="font-mono">${pv.slice(0, 4).join(' ')}</span>.`);
+      const lead = humanPick(seed + 'pv', ['The idea continues:', 'Expected continuation:', 'What follows is:']);
+      parts.push(`${lead} <span class="font-mono">${pv.slice(0, 4).join(' ')}</span>.`);
     }
     return parts.join(' ');
   }
@@ -2214,47 +2264,81 @@
     }
 
     const destSq = sqToName(playerMove.tr, playerMove.tc);
+    const seed = `${sanPlayed}-${moveCount}-${playerMove.tr}${playerMove.tc}`;
+    const evalSwing = describeEvalSwing(beforeCp, afterCp);
     const problemParts = [];
     let summary = '';
 
-    // Detailed assessment
+    // Human-sounding assessment tailored to category (varied per move so it never feels robotic)
     if (category === 'brilliant') {
-      summary = `<strong>Brilliant sacrifice!</strong> ${sanPlayed} leaves your ${PIECE_NAMES[pType]} en prise on <strong>${destSq}</strong>, yet the engine confirms it keeps a strong advantage.`;
+      summary = humanPick(seed, [
+        `Whoa — <strong>what a sacrifice!</strong> You put your ${PIECE_NAMES[pType]} right on the line on <strong>${destSq}</strong> with <strong>${sanPlayed}</strong>, and it works brilliantly!`,
+        `<strong>Brilliant find!</strong> Most players wouldn't dare leave the ${PIECE_NAMES[pType]} hanging on <strong>${destSq}</strong>, yet <strong>${sanPlayed}</strong> keeps you in full command.`
+      ]);
     } else if (category === 'great') {
-      summary = `<strong>Great move!</strong> <strong>${sanPlayed}</strong> was the critical, only winning/saving idea in a sharp position.`;
+      summary = humanPick(seed, [
+        `<strong>Clutch move!</strong> <strong>${sanPlayed}</strong> was the one move holding everything together in a sharp spot.`,
+        `<strong>Great eye!</strong> In a tricky position like this, finding <strong>${sanPlayed}</strong> makes all the difference.`
+      ]);
     } else if (category === 'best') {
       summary = isForcedOnlyMove
-        ? `<strong>${sanPlayed}</strong> is the only legal move here.`
+        ? `Only legal move here — <strong>${sanPlayed}</strong> is forced.`
         : deliveredMate
-          ? `<strong>Checkmate!</strong> <strong>${sanPlayed}</strong> ends the game.`
-          : `Spot on! <strong>${sanPlayed}</strong> is the engine's #1 choice.`;
+          ? `<strong>Checkmate!</strong> Nice finish with <strong>${sanPlayed}</strong>.`
+          : humanPick(seed, [
+              `Exactly the move I'd play — <strong>${sanPlayed}</strong> is spot on.`,
+              `Love <strong>${sanPlayed}</strong> — clean, accurate, and right to the point.`,
+              `Nailed it! <strong>${sanPlayed}</strong> is the strongest idea on the board.`
+            ]);
     } else if (category === 'excellent') {
-      summary = `Very strong move! <strong>${sanPlayed}</strong> is almost indistinguishable from the top engine move.`;
+      summary = humanPick(seed, [
+        `Very nice — <strong>${sanPlayed}</strong> keeps all the pressure on.`,
+        `Strong move! <strong>${sanPlayed}</strong> is right up there with the very best option.`,
+        `Good chess — <strong>${sanPlayed}</strong> keeps your position in great shape.`
+      ]);
     } else if (category === 'good') {
-      summary = `Solid practical choice keeping the position playable.`;
+      summary = humanPick(seed, [
+        `Completely fine — <strong>${sanPlayed}</strong> keeps things solid.`,
+        `Reasonable practical move with <strong>${sanPlayed}</strong>, though there was a slightly sharper try.`,
+        `Playable choice. You're still very much in the game after <strong>${sanPlayed}</strong>.`
+      ]);
     } else if (category === 'miss') {
-      summary = `<strong>Missed opportunity!</strong> You had a winning advantage here, but <strong>${sanPlayed}</strong> let your opponent back into the game.`;
+      summary = humanPick(seed, [
+        `Ah, a missed chance — you had a winning edge, and <strong>${sanPlayed}</strong> lets your opponent breathe again.`,
+        `So close! You had a real knockout here, but <strong>${sanPlayed}</strong> lets them off the hook.`
+      ]);
     } else if (category === 'inaccuracy') {
-      summary = `<strong>${sanPlayed}</strong> is slightly imprecise and gives up some initiative.`;
+      summary = humanPick(seed, [
+        `A small slip with <strong>${sanPlayed}</strong> — nothing fatal, just gives your opponent a little extra room.`,
+        `Slightly slow. I can see the idea behind <strong>${sanPlayed}</strong>, though there was something more accurate.`
+      ]);
     } else if (category === 'mistake') {
-      summary = `<strong>${sanPlayed}</strong> is a serious mistake that shifts the evaluation against you.`;
+      summary = humanPick(seed, [
+        `Careful — <strong>${sanPlayed}</strong> hands your opponent a real opportunity.`,
+        `Ooh, that hurts a bit. <strong>${sanPlayed}</strong> overlooks a stronger tactical point.`
+      ]);
     } else {
-      summary = `<strong>${sanPlayed}</strong> is a blunder that drops decisive material or allows a crushing attack.`;
+      summary = humanPick(seed, [
+        `Tough one — <strong>${sanPlayed}</strong> is a serious blunder that flips the game fast.`,
+        `Hold on — <strong>${sanPlayed}</strong> drops too much in one move.`
+      ]);
     }
 
     const isBad = ['miss', 'inaccuracy', 'mistake', 'blunder'].includes(category);
 
-    // Concrete problem explanation for suboptimal moves
+    // Human cause -> consequence -> lesson explanation for suboptimal moves
     if (isBad) {
+      if (evalSwing) problemParts.push(evalSwing);
+
       if (allowedForcedMate) {
-        problemParts.push(`It allows a forced checkmate sequence starting with <strong>${refuteSan}</strong>.`);
+        problemParts.push(`Unfortunately, it walks straight into a forced mate starting with <strong>${refuteSan}</strong>.`);
       } else if (beforeCp >= MATE_SCORE - 100 && afterCp < MATE_SCORE - 100) {
-        problemParts.push(`You missed a forced checkmate with <strong>${sanBest}</strong>.`);
+        problemParts.push(`You had a forced checkmate right there with <strong>${sanBest}</strong>!`);
       }
 
       if (isPieceHanging(afterState.board, playerMove.tr, playerMove.tc, col)) {
         if (movedVal >= 300) {
-          problemParts.push(`Your ${PIECE_NAMES[pType]} on <strong>${destSq}</strong> is now undefended and can be captured!`);
+          problemParts.push(`Your ${PIECE_NAMES[pType]} ends up undefended on <strong>${destSq}</strong> — always do a quick safety check on the square before letting go.`);
         } else {
           problemParts.push(`It drops your pawn on <strong>${destSq}</strong> for free.`);
         }
@@ -2270,23 +2354,23 @@
           }
         }
         if (worstHanging && worstHanging.v >= 300) {
-          problemParts.push(`It leaves your ${worstHanging.name} on <strong>${worstHanging.sq}</strong> undefended.`);
+          problemParts.push(`Moving away left your ${worstHanging.name} on <strong>${worstHanging.sq}</strong> hanging without a defender.`);
         }
       }
 
       if (bestMoveBefore && bestMoveBefore.captured && (PIECE_VALUES[pieceType(bestMoveBefore.captured)] >= 300 || !playerMove.captured)) {
-        problemParts.push(`You missed capturing the ${PIECE_NAMES[pieceType(bestMoveBefore.captured)]} on <strong>${sqToName(bestMoveBefore.tr, bestMoveBefore.tc)}</strong>.`);
+        problemParts.push(`Before playing quietly, scan captures first — you had <strong>${sanBest}</strong> grabbing the ${PIECE_NAMES[pieceType(bestMoveBefore.captured)]} on <strong>${sqToName(bestMoveBefore.tr, bestMoveBefore.tc)}</strong>.`);
       }
 
-      if (refuteSan && problemParts.length < 2) {
-        problemParts.push(`Opponent's strongest reply is <strong>${refuteSan}</strong>${refutePv.length > 1 ? ` (<span class="font-mono">${refutePv.slice(0, 3).join(' ')}</span>)` : ''}.`);
+      if (refuteSan && problemParts.length < 3) {
+        problemParts.push(`If your opponent finds <strong>${refuteSan}</strong>${refutePv.length > 1 ? ` (<span class="font-mono">${refutePv.slice(0, 3).join(' ')}</span>)` : ''}, you'll be playing catch-up.`);
       }
 
-      if (moveCount <= 14 && pType === 'Q' && !playerMove.captured) {
-        problemParts.push(`Bringing the queen out early wastes time if your opponent can attack it with tempo.`);
+      if (moveCount <= 14 && pType === 'Q' && !playerMove.captured && problemParts.length < 3) {
+        problemParts.push(`Bringing the queen out early can backfire — minor pieces chase it around with free tempo.`);
       }
-      if (!isKingCastled(afterState.board, col) && moveCount >= 12 && moveCount <= 26 && pType !== 'K' && !playerMove.castle && problemParts.length < 2) {
-        problemParts.push(`Your king is still in the center — prioritize castling soon.`);
+      if (!isKingCastled(afterState.board, col) && moveCount >= 12 && moveCount <= 26 && pType !== 'K' && !playerMove.castle && problemParts.length < 3) {
+        problemParts.push(`Keep an eye on your king — it's still in the center, so castling deserves higher priority.`);
       }
     } else {
       // Positive coaching detail
