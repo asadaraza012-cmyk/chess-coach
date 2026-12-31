@@ -605,17 +605,23 @@
                 </div>
               </div>
 
-              <div class="flex items-center justify-between text-xs px-1">
-                <span id="anPlayersTop" class="font-semibold truncate">Black</span>
-                <span id="anBlackAcc" class="font-mono font-bold text-xs"></span>
+              <div class="flex items-center justify-between text-xs px-1 gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span id="anTopDot" class="w-3 h-3 rounded-sm border border-[var(--border)] shrink-0" style="background:#232220"></span>
+                  <span id="anPlayersTop" class="font-semibold truncate">Black</span>
+                </span>
+                <span id="anTopAcc" class="font-mono font-bold text-xs shrink-0"></span>
               </div>
               <div class="relative w-full">
                 <div id="anBoard" class="board-grid"></div>
                 <svg id="anArrowSvg" class="arrow-layer" viewBox="0 0 800 800"></svg>
               </div>
-              <div class="flex items-center justify-between text-xs px-1">
-                <span id="anPlayersBot" class="font-semibold truncate">White</span>
-                <span id="anWhiteAcc" class="font-mono font-bold text-xs"></span>
+              <div class="flex items-center justify-between text-xs px-1 gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <span id="anBotDot" class="w-3 h-3 rounded-sm border border-[var(--border)] shrink-0" style="background:#fffdf8"></span>
+                  <span id="anPlayersBot" class="font-semibold truncate">White</span>
+                </span>
+                <span id="anBotAcc" class="font-mono font-bold text-xs shrink-0"></span>
               </div>
 
               <!-- CONTROLS DIRECTLY UNDER ANALYSIS BOARD -->
@@ -958,14 +964,18 @@
     <section id="viewTrain" class="hidden space-y-4">
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm sm:text-base font-bold tracking-tight">Train (Drills) — Your Personal Mistake Trainer</h2>
-            <p class="text-xs text-[var(--muted-foreground)]">Every Mistake/Blunder from Play, Analyze &amp; SWOT is saved automatically in your browser with spaced repetition.</p>
+          <div class="flex items-center gap-2">
+            <button id="trainBackBtn" type="button" title="Back to previous tab" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">← Back</button>
+            <button id="trainExitBtn" type="button" title="Exit to Play Coach" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] text-rose-400 cursor-pointer shrink-0">Exit</button>
           </div>
           <div class="flex items-center gap-1.5">
             <button id="trainModeRetryBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Retry Mistakes</button>
             <button id="trainModePreventBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Blunder Preventer</button>
           </div>
+        </div>
+        <div>
+          <h2 class="text-sm sm:text-base font-bold tracking-tight">Train (Drills) — Your Personal Mistake Trainer</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Every Mistake/Blunder from Play, Analyze &amp; SWOT is saved automatically in your browser with spaced repetition.</p>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
@@ -993,11 +1003,12 @@
         <div class="flex flex-col items-center w-full">
           <div class="board-container space-y-2.5 w-full">
             <div class="flex items-center justify-between gap-2 px-1 text-xs">
-              <div class="flex items-center gap-2 min-w-0">
-                <span id="trainSideBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] border border-[var(--border)]">White to move</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span id="trainCounterBadge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] shrink-0">1 / 6</span>
+                <span id="trainSideBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] border border-[var(--border)] shrink-0">White to move</span>
                 <span id="trainTagBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 truncate">Tactic</span>
               </div>
-              <span id="trainSourceText" class="text-[10px] text-[var(--muted-foreground)] truncate max-w-[45%]"></span>
+              <span id="trainSourceText" class="text-[10px] text-[var(--muted-foreground)] truncate max-w-[35%]"></span>
             </div>
 
             <div class="board-wrap">
@@ -1016,10 +1027,12 @@
               Click a piece and its destination square to find the stronger move!
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5">
+            <div class="grid grid-cols-5 gap-1.5">
+              <button id="trainPrevBtn" type="button" title="Previous drill" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">← Prev</button>
+              <button id="trainFlipBtn" type="button" title="Flip board" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Flip</button>
               <button id="trainHintBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Hint</button>
-              <button id="trainRevealBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Show Solution</button>
-              <button id="trainNextBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Next Drill →</button>
+              <button id="trainRevealBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Solve</button>
+              <button id="trainNextBtn" type="button" title="Next drill" class="text-xs font-semibold py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Next →</button>
             </div>
           </div>
         </div>
@@ -4666,7 +4679,7 @@
     if (typeof saveMistakeToBank === 'function' && (coachData.category === 'mistake' || coachData.category === 'blunder' || coachData.category === 'miss')) {
       const mvNum = Math.ceil((histIdx + 1) / 2);
       const bestMoveObj = beforeCache && beforeCache.move ? beforeCache.move : null;
-      const bestSanVal = (coachData.bestSan || (beforeCache && beforeCache.san) || '');
+      const bestSanVal = (coachData.sanBest || coachData.bestSan || (beforeCache && beforeCache.san) || '');
       const signVal = prevState.turn === 'w' ? 1 : -1;
       const beforeCpVal = ((beforeCache && beforeCache.evalWhite) || 0) * signVal;
       const afterCpVal = (afterEvalRes.evalWhite || 0) * signVal;
@@ -5053,7 +5066,11 @@
   };
   const playHeaderControls = document.getElementById('playHeaderControls');
 
+  let currentMode = 'play';
+  let lastModeBeforeTrain = 'play';
   function switchMode(mode) {
+    if (mode === 'train' && currentMode !== 'train') lastModeBeforeTrain = currentMode;
+    currentMode = mode;
     Object.keys(modeBtns).forEach(k => {
       const active = k === mode;
       modeViews[k].classList.toggle('hidden', !active);
@@ -5289,6 +5306,28 @@
   let anItems = []; // [{ stateBefore, stateAfter, move, san, evalWhite, coachData, col }]
   let anViewIdx = 0; // 0 = start, 1..n = after move i
   let anFlipped = false;
+  let anUserColor = null; // 'w' | 'b' | null when matched to searched #anUsername
+  let anPlayerStats = null; // { wLabel, bLabel, wAcc, bAcc }
+
+  function renderAnPlayerBars() {
+    if (!anPlayerStats) return;
+    const topEl = document.getElementById('anPlayersTop');
+    const botEl = document.getElementById('anPlayersBot');
+    const topAccEl = document.getElementById('anTopAcc');
+    const botAccEl = document.getElementById('anBotAcc');
+    const topDot = document.getElementById('anTopDot');
+    const botDot = document.getElementById('anBotDot');
+    const youBadge = ' <span class="ml-1 inline-block text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/35 align-middle">YOU</span>';
+    const wHtml = `${escapeCoachHtml(anPlayerStats.wLabel)}${anUserColor === 'w' ? youBadge : ''}`;
+    const bHtml = `${escapeCoachHtml(anPlayerStats.bLabel)}${anUserColor === 'b' ? youBadge : ''}`;
+    const botIsBlack = !!anFlipped;
+    if (topEl) topEl.innerHTML = botIsBlack ? wHtml : bHtml;
+    if (botEl) botEl.innerHTML = botIsBlack ? bHtml : wHtml;
+    if (topAccEl) topAccEl.textContent = botIsBlack ? anPlayerStats.wAcc : anPlayerStats.bAcc;
+    if (botAccEl) botAccEl.textContent = botIsBlack ? anPlayerStats.bAcc : anPlayerStats.wAcc;
+    if (topDot) topDot.style.background = botIsBlack ? '#fffdf8' : '#232220';
+    if (botDot) botDot.style.background = botIsBlack ? '#232220' : '#fffdf8';
+  }
 
   const anBoardEl = document.getElementById('anBoard');
   const anArrowSvg = document.getElementById('anArrowSvg');
@@ -5820,10 +5859,23 @@
     const wEst = estimateGameRating(wAvg, wAcpl, wCnt.bl);
     const bEst = estimateGameRating(bAvg, bAcpl, bCnt.bl);
 
-    document.getElementById('anPlayersBot').textContent = `${parsedGame.white}${parsedGame.whiteElo ? ` (${parsedGame.whiteElo})` : ''}`;
-    document.getElementById('anPlayersTop').textContent = `${parsedGame.black}${parsedGame.blackElo ? ` (${parsedGame.blackElo})` : ''}`;
-    document.getElementById('anWhiteAcc').textContent = `${wAvg}% · ~${wEst}`;
-    document.getElementById('anBlackAcc').textContent = `${bAvg}% · ~${bEst}`;
+    const searchedRaw = (document.getElementById('anUsername').value || '').trim().toLowerCase();
+    const wLower = String(parsedGame.white || '').trim().toLowerCase();
+    const bLower = String(parsedGame.black || '').trim().toLowerCase();
+    if (searchedRaw && wLower === searchedRaw) anUserColor = 'w';
+    else if (searchedRaw && bLower === searchedRaw) anUserColor = 'b';
+    else if (searchedRaw && wLower.includes(searchedRaw) && !bLower.includes(searchedRaw)) anUserColor = 'w';
+    else if (searchedRaw && bLower.includes(searchedRaw) && !wLower.includes(searchedRaw)) anUserColor = 'b';
+    else anUserColor = null;
+
+    anFlipped = anUserColor === 'b';
+    anPlayerStats = {
+      wLabel: `${parsedGame.white}${parsedGame.whiteElo ? ` (${parsedGame.whiteElo})` : ''}`,
+      bLabel: `${parsedGame.black}${parsedGame.blackElo ? ` (${parsedGame.blackElo})` : ''}`,
+      wAcc: `${wAvg}% · ~${wEst}`,
+      bAcc: `${bAvg}% · ~${bEst}`
+    };
+    renderAnPlayerBars();
     document.getElementById('anWhiteAccCard').textContent = `${wAvg}%`;
     document.getElementById('anBlackAccCard').textContent = `${bAvg}%`;
     document.getElementById('anWhiteGameRating').textContent = `~${wEst}`;
@@ -5886,7 +5938,11 @@
   document.getElementById('anNavPrev').addEventListener('click', () => showAnalyzePly(anViewIdx - 1));
   document.getElementById('anNavNext').addEventListener('click', () => showAnalyzePly(anViewIdx + 1));
   document.getElementById('anNavEnd').addEventListener('click', () => showAnalyzePly(anItems.length));
-  document.getElementById('anFlipBtn').addEventListener('click', () => { anFlipped = !anFlipped; showAnalyzePly(anViewIdx); });
+  document.getElementById('anFlipBtn').addEventListener('click', () => {
+    anFlipped = !anFlipped;
+    renderAnPlayerBars();
+    showAnalyzePly(anViewIdx);
+  });
   document.getElementById('anNextErrBtn').addEventListener('click', () => {
     if (!anItems.length) return;
     const isErr = it => it.coachData && ['inaccuracy', 'miss', 'mistake', 'blunder'].includes(it.coachData.category);
@@ -6711,6 +6767,14 @@
   let trainSelectedSq = null;
   let trainState = null;
   let trainSolvedCurrent = false;
+  let trainFlipped = false;
+
+  function getCurrentDrill() {
+    const all = getAllDrills();
+    if (!all.length) return null;
+    trainIdx = ((trainIdx % all.length) + all.length) % all.length;
+    return { drill: all[trainIdx], index: trainIdx, total: all.length };
+  }
 
   function renderTrainStatsAndList() {
     const bank = loadMistakeBank();
@@ -6728,15 +6792,15 @@
 
     const listEl = document.getElementById('trainBankList');
     if (!listEl) return;
-    listEl.innerHTML = all.slice(0, 30).map((d, i) => {
+    listEl.innerHTML = all.slice(0, 40).map((d, i) => {
       const active = i === trainIdx;
       const done = (d.streak || 0) >= 2;
       return `<button type="button" data-drill-idx="${i}" class="w-full text-left p-2 rounded-lg border transition cursor-pointer ${active ? 'bg-[var(--primary)]/15 border-[var(--primary)]' : 'bg-[var(--background)] border-[var(--border)] hover:bg-[var(--secondary)]'}">
         <div class="flex items-center justify-between gap-1.5">
-          <span class="font-bold text-[11px] truncate">${d.isStarter ? '★ ' : ''}${d.tag}</span>
+          <span class="font-bold text-[11px] truncate">${d.isStarter ? '★ ' : ''}${escapeCoachHtml(d.tag)}</span>
           <span class="font-mono text-[10px] ${done ? 'text-emerald-400' : 'text-amber-400'}">${done ? 'Mastered' : (d.isStarter ? 'Starter' : 'Due')}</span>
         </div>
-        <div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">${d.source} · Avoid <span class="font-mono">${d.sanPlayed}</span></div>
+        <div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">${escapeCoachHtml(d.source)} · Avoid <span class="font-mono">${escapeCoachHtml(d.sanPlayed)}</span></div>
       </button>`;
     }).join('');
     listEl.querySelectorAll('[data-drill-idx]').forEach(btn => {
@@ -6771,15 +6835,24 @@
     const boardElT = document.getElementById('trainBoard');
     const svgElT = document.getElementById('trainArrowSvg');
     if (!boardElT || !trainState) return;
-    renderMiniBoard(boardElT, svgElT, trainState, null, trainState.turn === 'b', arrowsList);
+    renderMiniBoard(boardElT, svgElT, trainState, null, trainFlipped, arrowsList);
     if (trainMode !== 'retry' || trainSolvedCurrent) return;
+    const legal = generateLegalMoves(trainState);
+    const selectedTargets = trainSelectedSq
+      ? legal.filter(m => m.fr === trainSelectedSq.r && m.fc === trainSelectedSq.c)
+      : [];
     const squares = boardElT.querySelectorAll('.sq');
     squares.forEach((sqEl, domIdx) => {
-      const flippedT = trainState.turn === 'b';
-      const r = flippedT ? 7 - Math.floor(domIdx / 8) : Math.floor(domIdx / 8);
-      const c = flippedT ? 7 - (domIdx % 8) : (domIdx % 8);
+      const r = trainFlipped ? 7 - Math.floor(domIdx / 8) : Math.floor(domIdx / 8);
+      const c = trainFlipped ? 7 - (domIdx % 8) : (domIdx % 8);
       if (trainSelectedSq && trainSelectedSq.r === r && trainSelectedSq.c === c) {
         sqEl.classList.add('selected');
+      }
+      const targetMove = selectedTargets.find(m => m.tr === r && m.tc === c);
+      if (targetMove) {
+        const dot = document.createElement('div');
+        dot.className = trainState.board[r][c] ? 'ring' : 'dot';
+        sqEl.appendChild(dot);
       }
       sqEl.style.cursor = 'pointer';
       sqEl.onclick = () => handleTrainSquareClick(r, c);
@@ -6788,12 +6861,13 @@
 
   function handleTrainSquareClick(r, c) {
     if (!trainState || trainSolvedCurrent || trainMode !== 'retry') return;
-    const all = getAllDrills();
-    const drill = all[trainIdx % all.length];
-    if (!drill) return;
+    const cur = getCurrentDrill();
+    if (!cur) return;
+    const drill = cur.drill;
     const legal = generateLegalMoves(trainState);
     if (trainSelectedSq) {
-      const mv = legal.find(m => m.fr === trainSelectedSq.r && m.fc === trainSelectedSq.c && m.tr === r && m.tc === c);
+      const candidates = legal.filter(m => m.fr === trainSelectedSq.r && m.fc === trainSelectedSq.c && m.tr === r && m.tc === c);
+      const mv = candidates.find(m => !m.promo || m.promo === 'q') || candidates[0];
       if (mv) {
         const san = moveToSAN(trainState, mv, legal);
         const cleanPlayed = san.replace(/[+#!?]/g, '').toLowerCase();
@@ -6804,12 +6878,12 @@
           trainSolvedCurrent = true;
           playSound('check');
           recordDrillResult(drill, true);
-          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">Correct! ${drill.bestSan}</span> — ${drill.why}`;
+          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">Correct! ${escapeCoachHtml(drill.bestSan)}</span> — ${escapeCoachHtml(drill.why)}`;
           renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }]);
         } else {
           recordDrillResult(drill, false);
-          if (fb) fb.innerHTML = `<span class="text-rose-400 font-bold">${san} isn't the strongest move here.</span> Try again — or click <strong>Hint</strong> / <strong>Show Solution</strong>.`;
-          renderTrainBoardInteractive([]);
+          if (fb) fb.innerHTML = `<span class="text-rose-400 font-bold">${escapeCoachHtml(san)} isn't the strongest move here.</span> Try again — or click <strong>Hint</strong> / <strong>Solve</strong>.`;
+          renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#ef4444' }]);
         }
         return;
       }
@@ -6820,14 +6894,16 @@
   }
 
   function loadCurrentDrill() {
-    const all = getAllDrills();
-    if (!all.length) return;
-    trainIdx = ((trainIdx % all.length) + all.length) % all.length;
-    const drill = all[trainIdx];
+    const cur = getCurrentDrill();
+    if (!cur) return;
+    const drill = cur.drill;
     trainState = fenToState(drill.fen);
+    trainFlipped = trainState.turn === 'b';
     trainSelectedSq = null;
     trainSolvedCurrent = false;
 
+    const ctr = document.getElementById('trainCounterBadge');
+    if (ctr) ctr.textContent = `${cur.index + 1} / ${cur.total}`;
     document.getElementById('trainSideBadge').textContent = trainState.turn === 'w' ? 'White to move' : 'Black to move';
     document.getElementById('trainTagBadge').textContent = drill.tag || 'Mistake';
     document.getElementById('trainSourceText').textContent = drill.source || '';
@@ -6836,32 +6912,59 @@
 
     if (trainMode === 'prevent') {
       preventWrap.classList.remove('hidden');
-      const flip = (drill.id.charCodeAt(drill.id.length - 1) % 2) === 0;
+      const flip = (String(drill.id || '').charCodeAt(String(drill.id || 'a').length - 1) % 2) === 0;
       const opts = flip ? [drill.bestSan, drill.sanPlayed] : [drill.sanPlayed, drill.bestSan];
-      ['trainChoiceA', 'trainChoiceB'].forEach((id, k) => {
-        const b = document.getElementById(id);
+      const btns = ['trainChoiceA', 'trainChoiceB'].map(id => document.getElementById(id));
+      btns.forEach((b, k) => {
+        b.disabled = false;
         b.textContent = opts[k];
         b.className = 'text-sm font-mono font-bold py-2.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition';
         b.onclick = () => {
-          const correct = opts[k] === drill.bestSan;
+          if (trainSolvedCurrent) return;
           trainSolvedCurrent = true;
+          const correct = opts[k] === drill.bestSan;
           recordDrillResult(drill, correct);
-          b.className = `text-sm font-mono font-bold py-2.5 px-3 rounded-lg border cursor-pointer transition ${correct ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' : 'bg-rose-500/20 border-rose-500 text-rose-400'}`;
+          btns.forEach((btn, j) => {
+            btn.disabled = true;
+            const isBestOpt = opts[j] === drill.bestSan;
+            if (isBestOpt) {
+              btn.className = 'text-sm font-mono font-bold py-2.5 px-3 rounded-lg border bg-emerald-500/20 border-emerald-500 text-emerald-400 cursor-default transition';
+            } else if (j === k && !correct) {
+              btn.className = 'text-sm font-mono font-bold py-2.5 px-3 rounded-lg border bg-rose-500/20 border-rose-500 text-rose-400 cursor-default transition';
+            } else {
+              btn.className = 'text-sm font-mono font-bold py-2.5 px-3 rounded-lg border border-[var(--border)] bg-[var(--card)] opacity-50 cursor-default transition';
+            }
+          });
+          const legal = generateLegalMoves(trainState);
+          const bestMv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''));
+          if (bestMv) renderTrainBoardInteractive([{ fr: bestMv.fr, fc: bestMv.fc, tr: bestMv.tr, tc: bestMv.tc, color: '#22c55e' }]);
           fb.innerHTML = correct
-            ? `<span class="text-emerald-400 font-bold">Nice! ${drill.bestSan} avoids the trap.</span> ${drill.why}`
-            : `<span class="text-rose-400 font-bold">${opts[k]} was the mistake.</span> Better was <strong>${drill.bestSan}</strong> — ${drill.why}`;
+            ? `<span class="text-emerald-400 font-bold">Nice! ${escapeCoachHtml(drill.bestSan)} avoids the trap.</span> ${escapeCoachHtml(drill.why)}`
+            : `<span class="text-rose-400 font-bold">${escapeCoachHtml(opts[k])} was the mistake.</span> Better was <strong>${escapeCoachHtml(drill.bestSan)}</strong> — ${escapeCoachHtml(drill.why)}`;
         };
       });
-      fb.innerHTML = `<strong>Blunder Preventer:</strong> Which move avoids the trap — <strong>${opts[0]}</strong> or <strong>${opts[1]}</strong>?`;
+      fb.innerHTML = `<strong>Blunder Preventer:</strong> Which move avoids the trap — <strong>${escapeCoachHtml(opts[0])}</strong> or <strong>${escapeCoachHtml(opts[1])}</strong>?`;
     } else {
       preventWrap.classList.add('hidden');
-      fb.innerHTML = `Find the better move instead of <span class="font-mono font-bold">${drill.sanPlayed}</span>. Click a piece and destination square.`;
+      fb.innerHTML = `Find the better move instead of <span class="font-mono font-bold">${escapeCoachHtml(drill.sanPlayed)}</span>. Click a piece and destination square.`;
     }
     renderTrainBoardInteractive([]);
     renderTrainStatsAndList();
   }
 
   function renderTrainView() { loadCurrentDrill(); }
+
+  const trainBackBtn = document.getElementById('trainBackBtn');
+  if (trainBackBtn) trainBackBtn.addEventListener('click', () => switchMode(lastModeBeforeTrain || 'play'));
+  const trainExitBtn = document.getElementById('trainExitBtn');
+  if (trainExitBtn) trainExitBtn.addEventListener('click', () => switchMode('play'));
+  const trainPrevBtn = document.getElementById('trainPrevBtn');
+  if (trainPrevBtn) trainPrevBtn.addEventListener('click', () => { trainIdx--; loadCurrentDrill(); });
+  const trainFlipBtn = document.getElementById('trainFlipBtn');
+  if (trainFlipBtn) trainFlipBtn.addEventListener('click', () => {
+    trainFlipped = !trainFlipped;
+    renderTrainBoardInteractive([]);
+  });
 
   document.getElementById('trainModeRetryBtn').addEventListener('click', () => {
     trainMode = 'retry';
@@ -6877,21 +6980,23 @@
   });
   document.getElementById('trainNextBtn').addEventListener('click', () => { trainIdx++; loadCurrentDrill(); });
   document.getElementById('trainHintBtn').addEventListener('click', () => {
-    const drill = getAllDrills()[trainIdx];
-    if (!drill || !trainState) return;
+    const cur = getCurrentDrill();
+    if (!cur || !trainState) return;
+    const drill = cur.drill;
     const legal = generateLegalMoves(trainState);
-    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === drill.bestSan.replace(/[+#!?]/g, ''));
+    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''));
     document.getElementById('trainFeedback').innerHTML = mv
       ? `<strong>Hint:</strong> Look at moving your <strong>${PIECE_NAMES[pieceType(mv.piece)]}</strong> from <strong>${sqToName(mv.fr, mv.fc)}</strong>.`
       : `<strong>Hint:</strong> Focus on forcing checks, captures, or threats.`;
   });
   document.getElementById('trainRevealBtn').addEventListener('click', () => {
-    const drill = getAllDrills()[trainIdx];
-    if (!drill || !trainState) return;
+    const cur = getCurrentDrill();
+    if (!cur || !trainState) return;
+    const drill = cur.drill;
     const legal = generateLegalMoves(trainState);
-    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === drill.bestSan.replace(/[+#!?]/g, ''));
+    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''));
     trainSolvedCurrent = true;
-    document.getElementById('trainFeedback').innerHTML = `<span class="text-emerald-400 font-bold">Solution: ${drill.bestSan}</span> — ${drill.why}`;
+    document.getElementById('trainFeedback').innerHTML = `<span class="text-emerald-400 font-bold">Solution: ${escapeCoachHtml(drill.bestSan)}</span> — ${escapeCoachHtml(drill.why)}`;
     renderTrainBoardInteractive(mv ? [{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }] : []);
   });
   document.getElementById('trainResetBankBtn').addEventListener('click', () => {
@@ -6903,19 +7008,23 @@
   // Jump buttons from Analyze & SWOT straight into Train tab
   const anJump = document.getElementById('anJumpTrainBtn');
   if (anJump) anJump.addEventListener('click', () => {
-    // Save all mistakes from the currently analyzed game before jumping
     if (anItems.length) {
       anItems.forEach((it, idx) => {
-        if (it.coachData && ['mistake', 'blunder', 'miss'].includes(it.coachData.category) && it.coachData.sanBest) {
+        if (anUserColor && it.col !== anUserColor) return;
+        const bestSanVal = it.coachData && (it.coachData.sanBest || it.coachData.bestSan);
+        if (it.coachData && ['mistake', 'blunder', 'miss'].includes(it.coachData.category) && bestSanVal) {
+          const signVal = it.col === 'w' ? 1 : -1;
+          const prevEvalW = idx > 0 ? anItems[idx - 1].evalWhite : 0;
           saveMistakeToBank({
             fen: stateToFEN(it.stateBefore),
             sanPlayed: it.san,
-            bestSan: it.coachData.sanBest,
+            bestSan: bestSanVal,
             tag: classifyMistakeHabit({
               category: it.coachData.category,
               moveNum: Math.ceil((idx + 1) / 2),
               timeSpentSec: it.timeSpentSec,
-              beforeCp: 0, afterCp: it.evalWhite,
+              beforeCp: (prevEvalW || 0) * signVal,
+              afterCp: (it.evalWhite || 0) * signVal,
               pType: pieceType(it.move.piece),
               isHanging: isPieceHanging(it.stateAfter.board, it.move.tr, it.move.tc, it.col),
               hasCaptureBest: !!(it.coachData.bestMove && it.coachData.bestMove.captured),
@@ -6923,7 +7032,7 @@
             }),
             source: anGame ? `${anGame.white} vs ${anGame.black}` : 'Analyzed Game',
             loss: it.coachData.loss,
-            why: it.coachData.problemText || it.coachData.whyBestText
+            why: (it.coachData.problemText || it.coachData.whyBestText || '').replace(/<[^>]+>/g, '')
           });
         }
       });
