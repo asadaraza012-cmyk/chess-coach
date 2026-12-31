@@ -5626,11 +5626,23 @@
   }
 
   let anActiveLabelCat = null;
+  let anActiveLabelSide = 'all'; // 'all' | 'w' | 'b'
 
   function renderAnLabelChips() {
     const wrap = document.getElementById('anLabelChips');
     const listWrap = document.getElementById('anLabelList');
     if (!wrap) return;
+    if (!anItems.length) {
+      anActiveLabelCat = null;
+      wrap.classList.add('hidden');
+      wrap.innerHTML = '';
+      if (listWrap) { listWrap.classList.add('hidden'); listWrap.innerHTML = ''; }
+      return;
+    }
+
+    const wName = anGame && anGame.white ? anGame.white : 'White';
+    const bName = anGame && anGame.black ? anGame.black : 'Black';
+
     const defs = [
       { cat: 'brilliant', label: '!! Brilliant', glyph: '!!', cls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/35' },
       { cat: 'great', label: '! Great', glyph: '!', cls: 'bg-blue-500/15 text-blue-400 border-blue-500/35' },
@@ -5640,14 +5652,19 @@
       { cat: 'inaccuracy', label: '?! Inacc.', glyph: '?!', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/35' }
     ];
     const groups = defs.map(d => {
-      const plies = [];
+      const wPlies = [], bPlies = [];
       anItems.forEach((it, idx) => {
-        if (it && it.coachData && it.coachData.category === d.cat) plies.push(idx + 1);
+        if (it && it.coachData && it.coachData.category === d.cat) {
+          if (it.col === 'w') wPlies.push(idx + 1);
+          else bPlies.push(idx + 1);
+        }
       });
-      return { ...d, plies };
-    }).filter(g => g.plies.length > 0);
+      const plies = anActiveLabelSide === 'w' ? wPlies : anActiveLabelSide === 'b' ? bPlies : [...wPlies, ...bPlies].sort((a, b) => a - b);
+      return { ...d, wPlies, bPlies, plies };
+    }).filter(g => g.plies.length > 0 || (anActiveLabelSide !== 'all' && (g.wPlies.length + g.bPlies.length) > 0));
 
-    if (!groups.length) {
+    const hasAnyLabel = anItems.some(it => it && it.coachData && defs.some(d => d.cat === it.coachData.category));
+    if (!hasAnyLabel) {
       anActiveLabelCat = null;
       wrap.classList.add('hidden');
       wrap.innerHTML = '';
@@ -5655,13 +5672,36 @@
       return;
     }
 
-    if (anActiveLabelCat && !groups.some(g => g.cat === anActiveLabelCat)) anActiveLabelCat = null;
+    const visibleGroups = groups.filter(g => g.plies.length > 0);
+    if (anActiveLabelCat && !visibleGroups.some(g => g.cat === anActiveLabelCat)) anActiveLabelCat = null;
+
+    const sideBtnCls = (s) => anActiveLabelSide === s
+      ? 'px-2 py-0.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+      : 'px-2 py-0.5 rounded font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
 
     wrap.classList.remove('hidden');
-    wrap.innerHTML = groups.map(g => {
-      const isAct = anActiveLabelCat === g.cat;
-      return `<button type="button" data-jump-cat="${g.cat}" class="px-1.5 py-0.5 rounded-full border font-semibold cursor-pointer hover:opacity-85 ${g.cls} ${isAct ? 'ring-1 ring-[var(--foreground)]' : ''}" title="Tap to list all ${g.label} moves">${g.label} <span class="font-mono">${g.plies.length}</span></button>`;
-    }).join('');
+    wrap.innerHTML = `
+      <div class="w-full flex items-center justify-between gap-1.5 pb-1 mb-0.5 border-b border-[var(--border)]/60">
+        <span class="text-[10px] font-semibold text-[var(--muted-foreground)]">Show labels:</span>
+        <div class="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5 gap-0.5 text-[10px]">
+          <button type="button" data-label-side="all" class="${sideBtnCls('all')}">Both</button>
+          <button type="button" data-label-side="w" class="${sideBtnCls('w')}"><span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle border border-[var(--border)]" style="background:#fffdf8"></span>White</button>
+          <button type="button" data-label-side="b" class="${sideBtnCls('b')}"><span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle border border-[var(--border)]" style="background:#232220"></span>Black</button>
+        </div>
+      </div>
+      <div class="w-full flex flex-wrap gap-1">
+        ${visibleGroups.length ? visibleGroups.map(g => {
+          const isAct = anActiveLabelCat === g.cat;
+          return `<button type="button" data-jump-cat="${g.cat}" class="px-1.5 py-0.5 rounded-full border font-semibold cursor-pointer hover:opacity-85 ${g.cls} ${isAct ? 'ring-1 ring-[var(--foreground)]' : ''}" title="Tap to list all ${g.label} moves">${g.label} <span class="font-mono">${g.plies.length}</span></button>`;
+        }).join('') : `<span class="text-[10px] text-[var(--muted-foreground)] italic px-1">No labeled moves for ${anActiveLabelSide === 'w' ? 'White' : 'Black'}.</span>`}
+      </div>`;
+
+    wrap.querySelectorAll('button[data-label-side]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        anActiveLabelSide = btn.dataset.labelSide;
+        renderAnLabelChips();
+      });
+    });
 
     wrap.querySelectorAll('button[data-jump-cat]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -5672,7 +5712,7 @@
           return;
         }
         anActiveLabelCat = cat;
-        const g = groups.find(x => x.cat === cat);
+        const g = visibleGroups.find(x => x.cat === cat);
         renderAnLabelChips();
         if (g && g.plies.length) showAnalyzePly(g.plies[0]);
       });
@@ -5684,30 +5724,42 @@
       listWrap.innerHTML = '';
       return;
     }
-    const activeGroup = groups.find(g => g.cat === anActiveLabelCat);
+    const activeGroup = visibleGroups.find(g => g.cat === anActiveLabelCat);
     if (!activeGroup) {
       listWrap.classList.add('hidden');
       listWrap.innerHTML = '';
       return;
     }
+
+    const renderMoveChips = (pliesArr) => pliesArr.map(ply => {
+      const it = anItems[ply - 1];
+      const mNum = Math.ceil(ply / 2);
+      const dot = it.col === 'w' ? '.' : '...';
+      const activePly = ply === anViewIdx;
+      return `<button type="button" data-label-ply="${ply}" class="px-2 py-1 rounded border text-[11px] cursor-pointer hover:opacity-85 ${activePly ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : `${activeGroup.cls}`}">${mNum}${dot}${escapeCoachHtml(it.san)} <span class="opacity-75 text-[10px]">${formatEval(it.evalWhite)}</span></button>`;
+    }).join('');
+
+    const sectionsHtml = [];
+    if ((anActiveLabelSide === 'all' || anActiveLabelSide === 'w') && activeGroup.wPlies.length) {
+      sectionsHtml.push(`<div class="space-y-1">
+        <div class="text-[10px] font-sans font-semibold text-[var(--muted-foreground)] flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm border border-[var(--border)]" style="background:#fffdf8"></span>${escapeCoachHtml(wName)} (${activeGroup.wPlies.length})</div>
+        <div class="flex flex-wrap gap-1">${renderMoveChips(activeGroup.wPlies)}</div>
+      </div>`);
+    }
+    if ((anActiveLabelSide === 'all' || anActiveLabelSide === 'b') && activeGroup.bPlies.length) {
+      sectionsHtml.push(`<div class="space-y-1">
+        <div class="text-[10px] font-sans font-semibold text-[var(--muted-foreground)] flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm border border-[var(--border)]" style="background:#232220"></span>${escapeCoachHtml(bName)} (${activeGroup.bPlies.length})</div>
+        <div class="flex flex-wrap gap-1">${renderMoveChips(activeGroup.bPlies)}</div>
+      </div>`);
+    }
+
     listWrap.classList.remove('hidden');
     listWrap.innerHTML = `
       <div class="flex items-center justify-between px-1 pb-0.5 text-[10px] font-sans">
         <span class="font-bold text-[var(--foreground)]">${activeGroup.label} (${activeGroup.plies.length})</span>
         <button type="button" id="anLabelListClose" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Hide</button>
       </div>
-      <div class="flex flex-wrap gap-1">
-        ${activeGroup.plies.map(ply => {
-          const it = anItems[ply - 1];
-          const mNum = Math.ceil(ply / 2);
-          const dot = it.col === 'w' ? '.' : '...';
-          const sqDot = it.col === 'w'
-            ? '<span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle border border-[var(--border)]" style="background:#fffdf8"></span>'
-            : '<span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle border border-[var(--border)]" style="background:#232220"></span>';
-          const activePly = ply === anViewIdx;
-          return `<button type="button" data-label-ply="${ply}" class="px-2 py-1 rounded border text-[11px] cursor-pointer hover:opacity-85 ${activePly ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : `${activeGroup.cls}`}">${sqDot}${mNum}${dot}${escapeCoachHtml(it.san)} <span class="opacity-75 text-[10px]">${formatEval(it.evalWhite)}</span></button>`;
-        }).join('')}
-      </div>`;
+      <div class="space-y-1.5">${sectionsHtml.join('')}</div>`;
     const closeBtn = document.getElementById('anLabelListClose');
     if (closeBtn) closeBtn.addEventListener('click', () => {
       anActiveLabelCat = null;
