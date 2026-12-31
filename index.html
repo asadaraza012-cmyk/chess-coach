@@ -6864,6 +6864,13 @@
     });
   }
 
+  function formatDrillWhy(drill) {
+    const why = escapeCoachHtml(drill.why || '');
+    if (!why) return '';
+    if (drill.isStarter || !drill.sanPlayed) return why;
+    return `<span class="text-amber-400 font-semibold">Why ${escapeCoachHtml(drill.sanPlayed)} was worse:</span> ${why}`;
+  }
+
   function handleTrainSquareClick(r, c) {
     if (!trainState || trainSolvedCurrent || trainMode !== 'retry') return;
     const cur = getCurrentDrill();
@@ -6884,7 +6891,7 @@
           trainState = applyMove(trainState, mv);
           playSound(mv.captured ? 'capture' : 'move');
           recordDrillResult(drill, true);
-          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">Correct! ${escapeCoachHtml(drill.bestSan)}</span> — ${escapeCoachHtml(drill.why)}`;
+          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">Correct! ${escapeCoachHtml(drill.bestSan)}</span><div class="mt-1">${formatDrillWhy(drill)}</div>`;
           renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }], mv);
         } else {
           recordDrillResult(drill, false);
@@ -6948,8 +6955,8 @@
             renderTrainBoardInteractive([{ fr: bestMv.fr, fc: bestMv.fc, tr: bestMv.tr, tc: bestMv.tc, color: '#22c55e' }], bestMv);
           }
           fb.innerHTML = correct
-            ? `<span class="text-emerald-400 font-bold">Nice! ${escapeCoachHtml(drill.bestSan)} avoids the trap.</span> ${escapeCoachHtml(drill.why)}`
-            : `<span class="text-rose-400 font-bold">${escapeCoachHtml(opts[k])} was the mistake.</span> Better was <strong>${escapeCoachHtml(drill.bestSan)}</strong> — ${escapeCoachHtml(drill.why)}`;
+            ? `<span class="text-emerald-400 font-bold">Nice! ${escapeCoachHtml(drill.bestSan)} avoids the trap.</span><div class="mt-1">${formatDrillWhy(drill)}</div>`
+            : `<span class="text-rose-400 font-bold">${escapeCoachHtml(opts[k])} was the mistake.</span> Better was <strong>${escapeCoachHtml(drill.bestSan)}</strong>.<div class="mt-1">${formatDrillWhy(drill)}</div>`;
         };
       });
       fb.innerHTML = `<strong>Blunder Preventer:</strong> Which move avoids the trap — <strong>${escapeCoachHtml(opts[0])}</strong> or <strong>${escapeCoachHtml(opts[1])}</strong>?`;
@@ -7010,7 +7017,7 @@
       trainState = applyMove(trainState, mv);
     }
     trainSolvedCurrent = true;
-    document.getElementById('trainFeedback').innerHTML = `<span class="text-emerald-400 font-bold">Solution: ${escapeCoachHtml(drill.bestSan)}</span> — ${escapeCoachHtml(drill.why)}`;
+    document.getElementById('trainFeedback').innerHTML = `<span class="text-emerald-400 font-bold">Solution: ${escapeCoachHtml(drill.bestSan)}</span><div class="mt-1">${formatDrillWhy(drill)}</div>`;
     renderTrainBoardInteractive(mv ? [{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }] : [], mv || null);
   });
   document.getElementById('trainResetBankBtn').addEventListener('click', () => {
