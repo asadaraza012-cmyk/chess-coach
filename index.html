@@ -700,6 +700,7 @@
             <!-- Review Move List -->
             <div id="anPanelMoves" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden shadow-sm">
               <div id="anLabelChips" class="hidden px-2 py-1.5 border-b border-[var(--border)] bg-[var(--background)] flex flex-wrap gap-1 text-[10px]"></div>
+              <div id="anLabelList" class="hidden px-2 py-1.5 border-b border-[var(--border)] bg-[var(--background)]/70 space-y-1 max-h-40 overflow-y-auto move-scroll text-xs font-mono"></div>
               <div id="anMoveList" class="move-scroll max-h-[300px] overflow-y-auto p-2 text-xs font-mono space-y-0.5"></div>
             </div>
 
@@ -2399,10 +2400,24 @@
       !isSquareAttacked(afterState.board, playerMove.tr, playerMove.tc, col);
     const isRecapture = false; // captured piece already accounted for via capVal
 
-    // Classification (Win%-drop driven to prevent fake blunders in decided endgames)
+    // Classification (Win%-drop driven, plus explicit hanging-piece & missed-win guards)
+    const refuteCapturesMoved = !!(refuteMove && refuteMove.tr === playerMove.tr && refuteMove.tc === playerMove.tc && movedVal > capVal + 120);
+    const blunderedQueen = !isBestExact && !isForcedOnlyMove && !alreadyWinningMate && !deliveredMate && movedVal >= 900 && isHangingSac && (afterCp <= -300 || loss >= 200 || refuteCapturesMoved);
+    const hungMajorFree = !isBestExact && !isForcedOnlyMove && !alreadyWinningMate && !deliveredMate && movedVal >= 500 && isHangingSac && refuteCapturesMoved && loss >= 120;
+    const hungMinorFree = !isBestExact && !isForcedOnlyMove && !alreadyWinningMate && !deliveredMate && movedVal >= 300 && isHangingSac && loss >= 180 && afterCp < 350;
+    const missedWinningChance = !isBestExact && !allowedForcedMate && !alreadyWinningMate && !deliveredMate && (
+      (beforeWin >= 70 && winDrop >= 11 && afterCp <= 250) ||
+      (beforeCp >= 200 && afterCp >= 40 && loss >= 130 && winDrop >= 9)
+    );
+
     let label = 'Good', badgeClass = 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30', glyph = '', category = 'good';
 
-    if (winDrop <= 1.2 && loss <= 22 && isHangingSac && afterCp >= -20 && !isRecapture && !isForcedOnlyMove) {
+    if (blunderedQueen || hungMajorFree) {
+      label = 'Blunder';
+      badgeClass = 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40';
+      glyph = '??';
+      category = 'blunder';
+    } else if (winDrop <= 1.2 && loss <= 22 && isHangingSac && afterCp >= -20 && !isRecapture && !isForcedOnlyMove) {
       label = 'Brilliant';
       badgeClass = 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border-cyan-500/40';
       glyph = '!!';
@@ -2417,12 +2432,18 @@
       badgeClass = 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35';
       glyph = '★';
       category = 'best';
+    } else if (missedWinningChance && winDrop < 22 && !allowedForcedMate) {
+      // Had a winning position/tactic and let the opponent escape (without allowing forced mate or turning dead lost)
+      label = 'Miss';
+      badgeClass = 'bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/40';
+      glyph = '✕';
+      category = 'miss';
     } else if (winDrop <= 2.5 || (loss <= 38 && afterCp > -MATE_SCORE + 100)) {
       label = 'Excellent';
       badgeClass = 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
       glyph = '✓';
       category = 'excellent';
-    } else if (winDrop <= 5.5 && !allowedForcedMate) {
+    } else if (winDrop <= 5.5 && !allowedForcedMate && !hungMinorFree) {
       label = 'Good';
       badgeClass = 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30';
       glyph = '';
@@ -2432,12 +2453,11 @@
       badgeClass = 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40';
       glyph = '??';
       category = 'blunder';
-    } else if (beforeWin >= 75 && winDrop >= 14 && afterCp <= 180) {
-      // Had a winning position/tactic and let the opponent escape (without allowing forced mate or turning dead lost)
-      label = 'Miss';
-      badgeClass = 'bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/40';
-      glyph = '✕';
-      category = 'miss';
+    } else if (hungMinorFree) {
+      label = 'Mistake';
+      badgeClass = 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/35';
+      glyph = '?';
+      category = 'mistake';
     } else if (winDrop < 12) {
       label = 'Inaccuracy';
       badgeClass = 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35';
@@ -2484,11 +2504,16 @@
         `Good chess — <strong>${sanPlayed}</strong> keeps your position in great shape.`
       ]);
     } else if (category === 'good') {
-      summary = humanPick(seed, [
-        `Completely fine — <strong>${sanPlayed}</strong> keeps things solid.`,
-        `Reasonable practical move with <strong>${sanPlayed}</strong>, though there was a slightly sharper try.`,
-        `Playable choice. You're still very much in the game after <strong>${sanPlayed}</strong>.`
-      ]);
+      summary = afterCp <= -350
+        ? humanPick(seed, [
+            `Reasonable try in a tough spot — <strong>${sanPlayed}</strong> avoids making things worse, though your opponent is still clearly better.`,
+            `Solid enough defense with <strong>${sanPlayed}</strong>, even though the position remains very difficult.`
+          ])
+        : humanPick(seed, [
+            `Completely fine — <strong>${sanPlayed}</strong> keeps things solid.`,
+            `Reasonable practical move with <strong>${sanPlayed}</strong>, though there was a slightly sharper try.`,
+            `Playable choice. You're still very much in the game after <strong>${sanPlayed}</strong>.`
+          ]);
     } else if (category === 'miss') {
       summary = humanPick(seed, [
         `Ah, a missed chance — you had a winning edge, and <strong>${sanPlayed}</strong> lets your opponent breathe again.`,
@@ -2505,10 +2530,14 @@
         `Ooh, that hurts a bit. <strong>${sanPlayed}</strong> overlooks a stronger tactical point.`
       ]);
     } else {
-      summary = humanPick(seed, [
-        `Tough one — <strong>${sanPlayed}</strong> is a serious blunder that flips the game fast.`,
-        `Hold on — <strong>${sanPlayed}</strong> drops too much in one move.`
-      ]);
+      summary = blunderedQueen
+        ? `<strong>Ouch!</strong> <strong>${sanPlayed}</strong> hangs your <strong>queen</strong> on <strong>${destSq}</strong>!`
+        : hungMajorFree
+          ? `<strong>Ouch!</strong> <strong>${sanPlayed}</strong> leaves your <strong>${PIECE_NAMES[pType]}</strong> hanging on <strong>${destSq}</strong>!`
+          : humanPick(seed, [
+              `Tough one — <strong>${sanPlayed}</strong> is a serious blunder that flips the game fast.`,
+              `Hold on — <strong>${sanPlayed}</strong> drops too much in one move.`
+            ]);
     }
 
     const isBad = ['miss', 'inaccuracy', 'mistake', 'blunder'].includes(category);
@@ -5596,42 +5625,98 @@
     renderAnLabelChips();
   }
 
+  let anActiveLabelCat = null;
+
   function renderAnLabelChips() {
     const wrap = document.getElementById('anLabelChips');
+    const listWrap = document.getElementById('anLabelList');
     if (!wrap) return;
     const defs = [
-      { cat: 'brilliant', label: '!! Brilliant', cls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/35' },
-      { cat: 'great', label: '! Great', cls: 'bg-blue-500/15 text-blue-400 border-blue-500/35' },
-      { cat: 'miss', label: '✕ Miss', cls: 'bg-pink-500/15 text-pink-400 border-pink-500/35' },
-      { cat: 'blunder', label: '?? Blunder', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/35' },
-      { cat: 'mistake', label: '? Mistake', cls: 'bg-orange-500/15 text-orange-400 border-orange-500/35' },
-      { cat: 'inaccuracy', label: '?! Inacc.', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/35' }
+      { cat: 'brilliant', label: '!! Brilliant', glyph: '!!', cls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/35' },
+      { cat: 'great', label: '! Great', glyph: '!', cls: 'bg-blue-500/15 text-blue-400 border-blue-500/35' },
+      { cat: 'miss', label: '✕ Miss', glyph: '✕', cls: 'bg-pink-500/15 text-pink-400 border-pink-500/35' },
+      { cat: 'blunder', label: '?? Blunder', glyph: '??', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/35' },
+      { cat: 'mistake', label: '? Mistake', glyph: '?', cls: 'bg-orange-500/15 text-orange-400 border-orange-500/35' },
+      { cat: 'inaccuracy', label: '?! Inacc.', glyph: '?!', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/35' }
     ];
-    const html = defs.map(d => {
+    const groups = defs.map(d => {
       const plies = [];
       anItems.forEach((it, idx) => {
         if (it && it.coachData && it.coachData.category === d.cat) plies.push(idx + 1);
       });
-      if (!plies.length) return '';
-      return `<button type="button" data-jump-cat="${d.cat}" class="px-1.5 py-0.5 rounded-full border font-semibold cursor-pointer hover:opacity-80 ${d.cls}" title="Tap to jump through all ${d.label} moves">${d.label} <span class="font-mono">${plies.length}</span></button>`;
-    }).join('');
-    if (!html) {
+      return { ...d, plies };
+    }).filter(g => g.plies.length > 0);
+
+    if (!groups.length) {
+      anActiveLabelCat = null;
       wrap.classList.add('hidden');
       wrap.innerHTML = '';
+      if (listWrap) { listWrap.classList.add('hidden'); listWrap.innerHTML = ''; }
       return;
     }
+
+    if (anActiveLabelCat && !groups.some(g => g.cat === anActiveLabelCat)) anActiveLabelCat = null;
+
     wrap.classList.remove('hidden');
-    wrap.innerHTML = html;
+    wrap.innerHTML = groups.map(g => {
+      const isAct = anActiveLabelCat === g.cat;
+      return `<button type="button" data-jump-cat="${g.cat}" class="px-1.5 py-0.5 rounded-full border font-semibold cursor-pointer hover:opacity-85 ${g.cls} ${isAct ? 'ring-1 ring-[var(--foreground)]' : ''}" title="Tap to list all ${g.label} moves">${g.label} <span class="font-mono">${g.plies.length}</span></button>`;
+    }).join('');
+
     wrap.querySelectorAll('button[data-jump-cat]').forEach(btn => {
       btn.addEventListener('click', () => {
         const cat = btn.dataset.jumpCat;
-        const plies = [];
-        anItems.forEach((it, idx) => {
-          if (it && it.coachData && it.coachData.category === cat) plies.push(idx + 1);
-        });
-        if (!plies.length) return;
-        const nextPly = plies.find(p => p > anViewIdx) || plies[0];
-        showAnalyzePly(nextPly);
+        if (anActiveLabelCat === cat) {
+          anActiveLabelCat = null;
+          renderAnLabelChips();
+          return;
+        }
+        anActiveLabelCat = cat;
+        const g = groups.find(x => x.cat === cat);
+        renderAnLabelChips();
+        if (g && g.plies.length) showAnalyzePly(g.plies[0]);
+      });
+    });
+
+    if (!listWrap) return;
+    if (!anActiveLabelCat) {
+      listWrap.classList.add('hidden');
+      listWrap.innerHTML = '';
+      return;
+    }
+    const activeGroup = groups.find(g => g.cat === anActiveLabelCat);
+    if (!activeGroup) {
+      listWrap.classList.add('hidden');
+      listWrap.innerHTML = '';
+      return;
+    }
+    listWrap.classList.remove('hidden');
+    listWrap.innerHTML = `
+      <div class="flex items-center justify-between px-1 pb-0.5 text-[10px] font-sans">
+        <span class="font-bold text-[var(--foreground)]">${activeGroup.label} (${activeGroup.plies.length})</span>
+        <button type="button" id="anLabelListClose" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Hide</button>
+      </div>
+      <div class="flex flex-wrap gap-1">
+        ${activeGroup.plies.map(ply => {
+          const it = anItems[ply - 1];
+          const mNum = Math.ceil(ply / 2);
+          const dot = it.col === 'w' ? '.' : '...';
+          const sqDot = it.col === 'w'
+            ? '<span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle border border-[var(--border)]" style="background:#fffdf8"></span>'
+            : '<span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle border border-[var(--border)]" style="background:#232220"></span>';
+          const activePly = ply === anViewIdx;
+          return `<button type="button" data-label-ply="${ply}" class="px-2 py-1 rounded border text-[11px] cursor-pointer hover:opacity-85 ${activePly ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : `${activeGroup.cls}`}">${sqDot}${mNum}${dot}${escapeCoachHtml(it.san)} <span class="opacity-75 text-[10px]">${formatEval(it.evalWhite)}</span></button>`;
+        }).join('')}
+      </div>`;
+    const closeBtn = document.getElementById('anLabelListClose');
+    if (closeBtn) closeBtn.addEventListener('click', () => {
+      anActiveLabelCat = null;
+      renderAnLabelChips();
+    });
+    listWrap.querySelectorAll('button[data-label-ply]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        showAnalyzePly(parseInt(btn.dataset.labelPly, 10));
+        renderAnLabelChips();
       });
     });
   }
