@@ -2754,29 +2754,28 @@
       COACH_CHAT_MEMORY.lastCandPv = [parsed.san, ...((afterRes.pv || []).slice(0, 4))];
       COACH_CHAT_MEMORY.lastCandEvalWhite = afterRes.evalWhite;
 
-      if (isSameAsBest || loss <= 25) {
+      // Reuse analyzeMoveQuality so Talk to Coach and Engine Move Grader always give the EXACT same verdict!
+      const graded = analyzeMoveQuality(s, parsed.mv, after, engine, afterRes, parsed.san, moveCount + 1);
+      const verdictText = graded.glyph ? `${parsed.san}: ${graded.label} ${graded.glyph}` : `${parsed.san}: ${graded.label}`;
+      if (['brilliant', 'great', 'best', 'excellent', 'good'].includes(graded.category)) {
+        const isGoodNotBest = graded.category === 'good';
         return finish('candidate_good', {
-          verdict: `${parsed.san}: Strong Idea ✓`,
-          verdictClass: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-          body: `<p>Yes — <strong>${parsed.san}</strong> is ${isSameAsBest ? "the engine's #1 move" : "essentially equal to the best move"} (${formatEval(afterRes.evalWhite)})!${userMotifs.length ? ` It ${userMotifs[0].text}.` : ''}</p>${oppSan ? `<p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Expected reply: <span class="font-mono">${oppSan}</span></p>` : ''}`,
-          arrowMove: parsed.mv
+          verdict: verdictText,
+          verdictClass: graded.badgeClass,
+          body: `<p>${graded.explanation} (${formatEval(afterRes.evalWhite)})</p>` +
+                (isGoodNotBest && bestSan ? `<p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Engine's top choice is <strong>${bestSan}</strong> (${formatEval(engine.evalWhite)}).</p>` : '') +
+                (oppSan ? `<p class="mt-1 text-[11px] text-[var(--muted-foreground)]">Expected reply: <span class="font-mono">${oppSan}</span></p>` : ''),
+          arrowMove: isGoodNotBest ? bestMove : parsed.mv
         });
       }
-      if (loss <= 85) {
-        return finish('candidate_ok', {
-          verdict: `${parsed.san}: Playable`,
-          verdictClass: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
-          body: `<p><strong>${parsed.san}</strong> is playable (${formatEval(afterRes.evalWhite)}), about <strong>${(loss/100).toFixed(2)}</strong> pawns behind <strong>${bestSan}</strong>.</p>${oppSan ? `<p class="mt-1 text-[11px]">Against <strong>${parsed.san}</strong>, opponent can reply <strong>${oppSan}</strong>.</p>` : ''}`,
-          arrowMove: bestMove
-        });
-      }
-      const whyWrong = afterHanging
-        ? `It hangs your ${PIECE_NAMES[pieceType(parsed.mv.piece)]} on <strong>${sqToName(parsed.mv.tr, parsed.mv.tc)}</strong>!`
-        : (oppSan ? `Opponent punishes it with <strong>${oppSan}</strong>${afterRes.pv && afterRes.pv.length > 1 ? ` (<span class="font-mono">${afterRes.pv.slice(0,3).join(' ')}</span>)` : ''}, shifting the eval to <strong>${formatEval(afterRes.evalWhite)}</strong>.` : `It drops ${(loss/100).toFixed(1)} pawns.`);
+      const whyWrong = graded.problemText || (afterHanging
+        ? `It leaves your ${PIECE_NAMES[pieceType(parsed.mv.piece)]} on <strong>${sqToName(parsed.mv.tr, parsed.mv.tc)}</strong> undefended!`
+        : (oppSan ? `Opponent replies <strong>${oppSan}</strong>${afterRes.pv && afterRes.pv.length > 1 ? ` (<span class="font-mono">${afterRes.pv.slice(0,3).join(' ')}</span>)` : ''}, shifting the eval to <strong>${formatEval(afterRes.evalWhite)}</strong>.` : `It drops ${(loss/100).toFixed(1)} pawns.`));
       return finish('candidate_bad', {
-        verdict: `${parsed.san}: Weak (−${(loss/100).toFixed(1)})`,
-        verdictClass: 'bg-rose-500/15 text-rose-400 border-rose-500/40',
-        body: `<p><strong>No, avoid ${parsed.san}.</strong> ${whyWrong}</p><p class="mt-1 text-[11px] text-emerald-400">Better here: <strong>${bestSan}</strong> (${formatEval(engine.evalWhite)}).</p>`,
+        verdict: `${verdictText} (−${(loss/100).toFixed(1)})`,
+        verdictClass: graded.badgeClass,
+        body: `<p><strong>Careful with ${parsed.san}:</strong> ${whyWrong}</p>` +
+              (bestSan ? `<p class="mt-1 text-[11px] text-emerald-400">Better here: <strong>${bestSan}</strong> (${formatEval(engine.evalWhite)}).</p>` : ''),
         arrowMove: bestMove,
         refuteMove: afterRes.move
       });
@@ -3593,25 +3592,92 @@
     });
   }
 
-  function handleUserChatSubmit(text) {
+  async function getLiveCoachContext(s, userText, fallbackCache = null) {
+    if (!sfAvailable) return { sfRes: fallbackCache, candSfRes: null };
+    const fen = stateToFEN(s);
+    const legal = generateLegalMoves(s);
+    let sfRes = (fallbackCache && fallbackCache.fen === fen && fallbackCache.top && fallbackCache.top.length)
+      ? fallbackCache
+      : (sfChatCache.get(fen) || null);
+    if (!sfRes) {
+      try {
+        const raw = await sfAnalyze(s, { depth: 12, multiPv: 3, movetime: 550, depthCap: true });
+        const bestMv = uciToMoveObj(s, raw.bestMove);
+        sfRes = {
+          fen,
+          move: bestMv,
+          evalWhite: raw.evalWhite,
+          san: bestMv ? moveToSAN(s, bestMv, legal) : '',
+          pv: pvUciToSan(s, raw.pv),
+          top: (raw.lines || []).map(ln => {
+            const m = uciToMoveObj(s, ln.move);
+            return m ? { move: m, san: moveToSAN(s, m, legal), scoreCp: ln.scoreSideCp, evalWhite: ln.evalWhite } : null;
+          }).filter(Boolean)
+        };
+        if (sfChatCache.size > 40) sfChatCache.delete(sfChatCache.keys().next().value);
+        sfChatCache.set(fen, sfRes);
+      } catch (_) {
+        sfRes = fallbackCache;
+      }
+    }
+    let candSfRes = null;
+    const parsed = parseMoveFromText(userText, s);
+    if (parsed) {
+      const after = applyMove(s, parsed.mv);
+      if (generateLegalMoves(after).length === 0) {
+        candSfRes = { evalWhite: isInCheck(after.board, after.turn) ? (after.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0, move: null, pv: [] };
+      } else {
+        const afterFen = stateToFEN(after);
+        const cachedAfter = sfChatCache.get(afterFen);
+        if (cachedAfter && typeof cachedAfter.evalWhite === 'number') {
+          candSfRes = { evalWhite: cachedAfter.evalWhite, move: cachedAfter.move, pv: cachedAfter.pv };
+        } else {
+          try {
+            // Same depth & time budget as executePlayerMove so chat and move grader agree!
+            const ar = await sfAnalyze(after, { depth: 12, multiPv: 1, movetime: 500, depthCap: true });
+            candSfRes = { evalWhite: ar.evalWhite, move: uciToMoveObj(after, ar.bestMove), pv: pvUciToSan(after, ar.pv) };
+            if (sfChatCache.size > 40) sfChatCache.delete(sfChatCache.keys().next().value);
+            sfChatCache.set(afterFen, { fen: afterFen, ...candSfRes, top: [] });
+          } catch (_) {}
+        }
+      }
+    }
+    return { sfRes, candSfRes };
+  }
+
+  let chatBusy = false;
+  async function handleUserChatSubmit(text) {
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean || chatBusy) return;
+    chatBusy = true;
     addChatBubble('user', clean);
     chatInput.value = '';
-    const reply = evaluateUserIdea(clean, state, history, cachedBestBeforePlayer);
-    addChatBubble('coach', reply.body, {
-      verdict: reply.verdict,
-      verdictClass: reply.verdictClass,
-      arrowMove: reply.arrowMove || null,
-      refuteMove: reply.refuteMove || null
-    });
-    if (reply.arrowMove) {
-      const nextArrows = [{ fr: reply.arrowMove.fr, fc: reply.arrowMove.fc, tr: reply.arrowMove.tr, tc: reply.arrowMove.tc, color: '#22c55e' }];
-      if (reply.refuteMove) {
-        nextArrows.push({ fr: reply.refuteMove.fr, fc: reply.refuteMove.fc, tr: reply.refuteMove.tr, tc: reply.refuteMove.tc, color: '#ef4444' });
+    let thinkingBubble = null;
+    if (sfAvailable) {
+      addChatBubble('coach', `<span class="text-[11px] text-[var(--muted-foreground)] italic">Checking with ${sfEngineName}…</span>`);
+      thinkingBubble = chatMessages.lastElementChild;
+    }
+    try {
+      const ctx = await getLiveCoachContext(state, clean, cachedBestBeforePlayer);
+      if (thinkingBubble) thinkingBubble.remove();
+      const reply = evaluateUserIdea(clean, state, history, cachedBestBeforePlayer, ctx);
+      addChatBubble('coach', reply.body, {
+        verdict: reply.verdict,
+        verdictClass: reply.verdictClass,
+        arrowMove: reply.arrowMove || null,
+        refuteMove: reply.refuteMove || null
+      });
+      if (reply.arrowMove) {
+        const nextArrows = [{ fr: reply.arrowMove.fr, fc: reply.arrowMove.fc, tr: reply.arrowMove.tr, tc: reply.arrowMove.tc, color: '#22c55e' }];
+        if (reply.refuteMove) {
+          nextArrows.push({ fr: reply.refuteMove.fr, fc: reply.refuteMove.fc, tr: reply.refuteMove.tr, tc: reply.refuteMove.tc, color: '#ef4444' });
+        }
+        arrows = nextArrows;
+        renderArrows();
       }
-      arrows = nextArrows;
-      renderArrows();
+    } finally {
+      if (thinkingBubble && thinkingBubble.isConnected) thinkingBubble.remove();
+      chatBusy = false;
     }
   }
 
@@ -4057,6 +4123,7 @@
           evalWhite: ln.evalWhite
         })).filter(x => x.move);
         cachedBestBeforePlayer = {
+          fen: stateToFEN(snap),
           move: mv,
           evalWhite: res.evalWhite,
           san: mv ? moveToSAN(snap, mv, legal) : '',
