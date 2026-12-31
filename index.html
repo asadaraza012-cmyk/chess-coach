@@ -620,9 +620,16 @@
                 </span>
                 <span id="anTopAcc" class="font-mono font-bold text-xs shrink-0"></span>
               </div>
-              <div class="relative w-full">
-                <div id="anBoard" class="board-grid"></div>
-                <svg id="anArrowSvg" class="arrow-layer" viewBox="0 0 800 800"></svg>
+              <div class="flex gap-2 items-stretch w-full">
+                <div class="eval-bar-wrap" id="anEvalBar" title="Position evaluation (White vs Black)">
+                  <div class="eval-bar-white" id="anEvalBarWhite" style="height: 50%;"></div>
+                  <span class="eval-score-label" id="anEvalLabelTop" style="top: 0; color: #e2e8f0;">0.0</span>
+                  <span class="eval-score-label" id="anEvalLabelBot" style="bottom: 0; color: #1e293b;">0.0</span>
+                </div>
+                <div class="relative flex-1 min-w-0">
+                  <div id="anBoard" class="board-grid"></div>
+                  <svg id="anArrowSvg" class="arrow-layer" viewBox="0 0 800 800"></svg>
+                </div>
               </div>
               <div class="flex items-center justify-between text-xs px-1 gap-2">
                 <span class="flex items-center gap-1.5 min-w-0">
@@ -692,6 +699,7 @@
 
             <!-- Review Move List -->
             <div id="anPanelMoves" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden shadow-sm">
+              <div id="anLabelChips" class="hidden px-2 py-1.5 border-b border-[var(--border)] bg-[var(--background)] flex flex-wrap gap-1 text-[10px]"></div>
               <div id="anMoveList" class="move-scroll max-h-[300px] overflow-y-auto p-2 text-xs font-mono space-y-0.5"></div>
             </div>
 
@@ -5333,6 +5341,38 @@
     if (botDot) botDot.style.background = botIsBlack ? '#232220' : '#fffdf8';
   }
 
+  function updateAnEvalBar(cp = 0) {
+    const bar = document.getElementById('anEvalBar');
+    const fill = document.getElementById('anEvalBarWhite');
+    const lblTop = document.getElementById('anEvalLabelTop');
+    const lblBot = document.getElementById('anEvalLabelBot');
+    if (!bar || !fill || !lblTop || !lblBot) return;
+    let pct;
+    if (Math.abs(cp) >= MATE_SCORE - 100) {
+      pct = cp > 0 ? 100 : 0;
+    } else {
+      pct = 50 + 50 * Math.tanh(cp / 450);
+      pct = Math.max(4, Math.min(96, pct));
+    }
+    fill.style.height = (anFlipped ? (100 - pct) : pct) + '%';
+    const text = formatEval(cp);
+    if (!anFlipped) {
+      lblTop.textContent = cp < 0 ? text : '';
+      lblBot.textContent = cp >= 0 ? text : '';
+      lblTop.style.color = '#f1f5f9';
+      lblBot.style.color = '#1e293b';
+    } else {
+      lblTop.textContent = cp >= 0 ? text : '';
+      lblBot.textContent = cp < 0 ? text : '';
+      lblTop.style.color = '#1e293b';
+      lblBot.style.color = '#f1f5f9';
+    }
+    fill.style.background = anFlipped
+      ? 'linear-gradient(180deg, #2b2926 0%, #1c1a17 100%)'
+      : 'linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%)';
+    bar.style.background = anFlipped ? '#f1f5f9' : '#272522';
+  }
+
   const anBoardEl = document.getElementById('anBoard');
   const anArrowSvg = document.getElementById('anArrowSvg');
   const anEvalGraph = document.getElementById('anEvalGraph');
@@ -5482,6 +5522,7 @@
       }
     }
     renderMiniBoard(anBoardEl, anArrowSvg, st, item ? item.move : null, anFlipped, anArrows);
+    updateAnEvalBar(item ? item.evalWhite : 0);
     renderEvalGraph();
     renderTimeGraph();
 
@@ -5551,6 +5592,47 @@
     el.innerHTML = html;
     el.querySelectorAll('button[data-an-idx]').forEach(btn => {
       btn.addEventListener('click', () => showAnalyzePly(parseInt(btn.dataset.anIdx, 10)));
+    });
+    renderAnLabelChips();
+  }
+
+  function renderAnLabelChips() {
+    const wrap = document.getElementById('anLabelChips');
+    if (!wrap) return;
+    const defs = [
+      { cat: 'brilliant', label: '!! Brilliant', cls: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/35' },
+      { cat: 'great', label: '! Great', cls: 'bg-blue-500/15 text-blue-400 border-blue-500/35' },
+      { cat: 'miss', label: '✕ Miss', cls: 'bg-pink-500/15 text-pink-400 border-pink-500/35' },
+      { cat: 'blunder', label: '?? Blunder', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/35' },
+      { cat: 'mistake', label: '? Mistake', cls: 'bg-orange-500/15 text-orange-400 border-orange-500/35' },
+      { cat: 'inaccuracy', label: '?! Inacc.', cls: 'bg-amber-500/15 text-amber-400 border-amber-500/35' }
+    ];
+    const html = defs.map(d => {
+      const plies = [];
+      anItems.forEach((it, idx) => {
+        if (it && it.coachData && it.coachData.category === d.cat) plies.push(idx + 1);
+      });
+      if (!plies.length) return '';
+      return `<button type="button" data-jump-cat="${d.cat}" class="px-1.5 py-0.5 rounded-full border font-semibold cursor-pointer hover:opacity-80 ${d.cls}" title="Tap to jump through all ${d.label} moves">${d.label} <span class="font-mono">${plies.length}</span></button>`;
+    }).join('');
+    if (!html) {
+      wrap.classList.add('hidden');
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = html;
+    wrap.querySelectorAll('button[data-jump-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cat = btn.dataset.jumpCat;
+        const plies = [];
+        anItems.forEach((it, idx) => {
+          if (it && it.coachData && it.coachData.category === cat) plies.push(idx + 1);
+        });
+        if (!plies.length) return;
+        const nextPly = plies.find(p => p > anViewIdx) || plies[0];
+        showAnalyzePly(nextPly);
+      });
     });
   }
 
@@ -5821,7 +5903,11 @@
 
     const wAccs = [], bAccs = [];
     const wLosses = [], bLosses = [];
-    const phaseAcc = { opening: [], middlegame: [], endgame: [] };
+    const phaseData = {
+      opening: { acc: [], startMove: null, endMove: null, startPly: null },
+      middlegame: { acc: [], startMove: null, endMove: null, startPly: null },
+      endgame: { acc: [], startMove: null, endMove: null, startPly: null }
+    };
     const wCnt = { br: 0, gr: 0, mi: 0, bl: 0 }, bCnt = { br: 0, gr: 0, mi: 0, bl: 0 };
 
     for (let idx = 0; idx < total; idx++) {
@@ -5831,9 +5917,11 @@
       const afterEvalRes = posEvals[idx + 1];
       const cd = analyzeMoveQuality(mvObj.stateBefore, mvObj.move, mvObj.stateAfter, before, afterEvalRes, mvObj.san, idx + 1);
       const moveNum = Math.floor(idx / 2) + 1;
-      if (moveNum <= 10) phaseAcc.opening.push(cd.moveAcc);
-      else if (moveNum <= 26) phaseAcc.middlegame.push(cd.moveAcc);
-      else phaseAcc.endgame.push(cd.moveAcc);
+      const phaseKey = moveNum <= 10 ? 'opening' : (moveNum <= 26 ? 'middlegame' : 'endgame');
+      const pd = phaseData[phaseKey];
+      pd.acc.push(cd.moveAcc);
+      if (pd.startMove === null) { pd.startMove = moveNum; pd.startPly = idx + 1; }
+      pd.endMove = moveNum;
 
       if (col === 'w') {
         wAccs.push(cd.moveAcc); wLosses.push(Math.min(1000, cd.loss));
@@ -5884,18 +5972,35 @@
     document.getElementById('anBlackAccCard').textContent = `${bAvg}%`;
     document.getElementById('anWhiteGameRating').textContent = `~${wEst}`;
     document.getElementById('anBlackGameRating').textContent = `~${bEst}`;
-    document.getElementById('anWhiteAcpl').textContent = `ACPL: ${wAcpl} cp`;
-    document.getElementById('anBlackAcpl').textContent = `ACPL: ${bAcpl} cp`;
+    const acplTip = 'ACPL (Average Centipawn Loss): average points lost per move vs best engine move. 100 cp = 1 pawn. Lower is better.';
+    const wAcplEl = document.getElementById('anWhiteAcpl');
+    const bAcplEl = document.getElementById('anBlackAcpl');
+    wAcplEl.textContent = `Avg loss: ${wAcpl} cp (?)`;
+    wAcplEl.title = acplTip;
+    bAcplEl.textContent = `Avg loss: ${bAcpl} cp (?)`;
+    bAcplEl.title = acplTip;
     document.getElementById('anWhiteBreakdown').textContent = `${wCnt.br + wCnt.gr} !! / ! · ${wCnt.mi} miss · ${wCnt.bl} ??`;
     document.getElementById('anBlackBreakdown').textContent = `${bCnt.br + bCnt.gr} !! / ! · ${bCnt.mi} miss · ${bCnt.bl} ??`;
     document.getElementById('anGameMeta').textContent = `${parsedGame.openingName} · ${parsedGame.result} · ${totalSec}s`;
 
     const avgP = arr => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) + '%' : '—';
-    document.getElementById('anPhaseSummary').innerHTML = [
-      { l: 'Opening', v: avgP(phaseAcc.opening) },
-      { l: 'Middlegame', v: avgP(phaseAcc.middlegame) },
-      { l: 'Endgame', v: avgP(phaseAcc.endgame) }
-    ].map(p => `<div class="rounded bg-[var(--background)] border border-[var(--border)] py-1"><div class="text-[var(--muted-foreground)]">${p.l}</div><div class="font-mono font-bold text-xs">${p.v}</div></div>`).join('');
+    const rangeP = pd => pd.startMove === null ? 'Not reached' : (pd.startMove === pd.endMove ? `Move ${pd.startMove}` : `Moves ${pd.startMove}–${pd.endMove}`);
+    const phaseBoxEl = document.getElementById('anPhaseSummary');
+    phaseBoxEl.innerHTML = [
+      { l: 'Opening', pd: phaseData.opening },
+      { l: 'Middlegame', pd: phaseData.middlegame },
+      { l: 'Endgame', pd: phaseData.endgame }
+    ].map(p => {
+      const clickable = p.pd.startPly !== null;
+      return `<button type="button" ${clickable ? `data-phase-ply="${p.pd.startPly}"` : 'disabled'} title="${clickable ? `Jump to ${p.l} (${rangeP(p.pd)})` : 'Game ended before this phase'}" class="rounded bg-[var(--background)] border border-[var(--border)] py-1.5 px-1 transition ${clickable ? 'hover:bg-[var(--secondary)] hover:border-[var(--primary)] cursor-pointer' : 'opacity-60 cursor-default'}">
+        <div class="text-[var(--muted-foreground)] font-medium">${p.l}</div>
+        <div class="font-mono font-bold text-xs">${avgP(p.pd.acc)}</div>
+        <div class="font-mono text-[9px] text-[var(--muted-foreground)]">${rangeP(p.pd)}</div>
+      </button>`;
+    }).join('');
+    phaseBoxEl.querySelectorAll('button[data-phase-ply]').forEach(btn => {
+      btn.addEventListener('click', () => showAnalyzePly(parseInt(btn.dataset.phasePly, 10)));
+    });
 
     renderAnalyzeMoveList();
     showAnalyzePly(Math.min(1, anItems.length));
