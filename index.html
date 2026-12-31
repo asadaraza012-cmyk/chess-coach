@@ -212,6 +212,7 @@
       <button id="modePlayBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer shrink-0 shadow-sm">Play vs Coach</button>
       <button id="modeAnalyzeBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0">Analyze Game (PGN)</button>
       <button id="modeSwotBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0">SWOT Report (10–50 Games)</button>
+      <button id="modeTrainBtn" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0 inline-flex items-center gap-1.5">Train (Drills) <span id="trainDueBadge" class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/35">0</span></button>
     </nav>
 
     <!-- VIEW 1: PLAY VS COACH -->
@@ -429,11 +430,36 @@
         <!-- TAB 2: INTERACTIVE TALK TO COACH -->
         <div id="panelChat" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden shadow-sm flex flex-col" style="height: 410px;">
           <div class="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Interactive Coach</div>
-              <div class="text-[10px] text-[var(--muted-foreground)]">Share a move or plan — I'll evaluate it live</div>
+            <div class="min-w-0">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center gap-1.5">
+                Interactive Coach
+                <span id="aiActiveBadge" class="hidden text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/35">AI</span>
+              </div>
+              <div class="text-[10px] text-[var(--muted-foreground)] truncate">Share a move or plan — I'll evaluate it live</div>
             </div>
-            <button id="clearChatBtn" class="text-[10px] font-medium px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Clear</button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="aiSettingsBtn" type="button" title="Optional LLM AI Coach (Gemini / OpenAI)" class="text-[10px] font-medium px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">AI Key</button>
+              <button id="clearChatBtn" class="text-[10px] font-medium px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Clear</button>
+            </div>
+          </div>
+
+          <!-- Optional BYO API Key AI Drawer -->
+          <div id="aiSettingsDrawer" class="hidden px-3 py-2 bg-[var(--background)] border-b border-[var(--border)] space-y-1.5 text-[11px]">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-[var(--foreground)]">Optional LLM Coach (Stockfish-grounded)</span>
+              <button id="aiClearKeyBtn" type="button" class="text-[10px] text-rose-400 hover:underline cursor-pointer">Remove</button>
+            </div>
+            <div class="grid grid-cols-[100px_1fr] gap-1.5">
+              <select id="aiProviderSelect" class="text-[11px] px-1.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)]">
+                <option value="gemini">Gemini</option>
+                <option value="openai">OpenAI</option>
+              </select>
+              <input id="aiApiKeyInput" type="password" placeholder="Paste API key (stored in browser only)" class="text-[11px] px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span id="aiKeyStatus" class="text-[10px] text-[var(--muted-foreground)] truncate">Local Stockfish coach active (free)</span>
+              <button id="aiSaveKeyBtn" type="button" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Save</button>
+            </div>
           </div>
 
           <!-- Chat Thread -->
@@ -598,6 +624,15 @@
                 <button id="anNavEnd" title="End" class="text-xs font-mono font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">&gt;|</button>
                 <button id="anFlipBtn" title="Flip Board" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Flip</button>
                 <button id="anNextErrBtn" title="Jump to next mistake/blunder" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Key ?!</button>
+              </div>
+              <!-- Before / After Visual Compare Toggle (DecodeChess-style) -->
+              <div class="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 gap-0.5">
+                  <button id="anCmpBefore" type="button" class="px-2 py-1 rounded font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="View before move with best move arrow">Before</button>
+                  <button id="anCmpPlayed" type="button" class="px-2 py-1 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer" title="View after move with both arrows">Played</button>
+                  <button id="anCmpAfter" type="button" class="px-2 py-1 rounded font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="View opponent's threat after your move">Threat</button>
+                </div>
+                <button id="anJumpTrainBtn" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/35 hover:bg-amber-500/25 cursor-pointer">Train Mistakes →</button>
               </div>
             </div>
           </div>
@@ -848,6 +883,29 @@
           </div>
         </div>
 
+        <!-- 6-Skill Radar + Root-Cause Mistake Habits (Aimchess-inspired) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">6-Skill Performance Radar</h4>
+              <span class="text-[10px] text-[var(--muted-foreground)]">0–100 score</span>
+            </div>
+            <div class="flex items-center justify-center">
+              <svg id="swotSkillRadar" viewBox="0 0 280 220" class="w-full max-w-[270px] h-[200px]" aria-label="6-Skill Radar Chart"></svg>
+            </div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Root-Cause Mistake Habits</h4>
+                <span class="text-[10px] text-[var(--muted-foreground)]">Why errors happen</span>
+              </div>
+              <div id="swotHabitTags" class="space-y-1.5 text-xs"></div>
+            </div>
+            <button id="swotJumpTrainBtn" type="button" class="w-full text-xs font-semibold py-2 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/35 hover:bg-amber-500/25 cursor-pointer">Practice These Mistakes in Train (Drills) →</button>
+          </div>
+        </div>
+
         <!-- Top Turning Points (Biggest Blunders / Misses) -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2.5">
           <div class="flex items-center justify-between gap-2">
@@ -891,6 +949,88 @@
             </table>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: TRAIN (DRILLS) — ACTIVE IMPROVEMENT LOOP -->
+    <section id="viewTrain" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold tracking-tight">Train (Drills) — Your Personal Mistake Trainer</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Every Mistake/Blunder from Play, Analyze &amp; SWOT is saved automatically in your browser with spaced repetition.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="trainModeRetryBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Retry Mistakes</button>
+            <button id="trainModePreventBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Blunder Preventer</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+            <div id="trainStatDue" class="font-mono text-base font-bold text-amber-400">0</div>
+            <div class="text-[10px] text-[var(--muted-foreground)]">Due Today</div>
+          </div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+            <div id="trainStatTotal" class="font-mono text-base font-bold">0</div>
+            <div class="text-[10px] text-[var(--muted-foreground)]">Saved Drills</div>
+          </div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+            <div id="trainStatMastered" class="font-mono text-base font-bold text-emerald-400">0</div>
+            <div class="text-[10px] text-[var(--muted-foreground)]">Mastered</div>
+          </div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+            <div id="trainStatStreak" class="font-mono text-base font-bold text-sky-400">0</div>
+            <div class="text-[10px] text-[var(--muted-foreground)]">Session Streak</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+        <!-- Drill Board -->
+        <div class="flex flex-col items-center w-full">
+          <div class="board-container space-y-2.5 w-full">
+            <div class="flex items-center justify-between gap-2 px-1 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="trainSideBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] border border-[var(--border)]">White to move</span>
+                <span id="trainTagBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 truncate">Tactic</span>
+              </div>
+              <span id="trainSourceText" class="text-[10px] text-[var(--muted-foreground)] truncate max-w-[45%]"></span>
+            </div>
+
+            <div class="board-wrap">
+              <div id="trainBoard" class="board-grid"></div>
+              <svg id="trainArrowSvg" class="arrow-layer" viewBox="0 0 800 800"></svg>
+            </div>
+
+            <!-- 2-Choice Blunder Preventer Buttons -->
+            <div id="trainPreventChoices" class="hidden grid grid-cols-2 gap-2">
+              <button id="trainChoiceA" type="button" class="text-sm font-mono font-bold py-2.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition">—</button>
+              <button id="trainChoiceB" type="button" class="text-sm font-mono font-bold py-2.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition">—</button>
+            </div>
+
+            <!-- Drill Feedback -->
+            <div id="trainFeedback" class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3 text-xs leading-relaxed">
+              Click a piece and its destination square to find the stronger move!
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="trainHintBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Hint</button>
+              <button id="trainRevealBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Show Solution</button>
+              <button id="trainNextBtn" type="button" class="text-xs font-semibold py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Next Drill →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Saved Mistake Bank -->
+        <aside class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 shadow-sm space-y-2.5 w-full">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Saved Mistake Bank</h3>
+            <button id="trainResetBankBtn" type="button" class="text-[10px] text-rose-400 hover:underline cursor-pointer">Clear Saved</button>
+          </div>
+          <p class="text-[10px] text-[var(--muted-foreground)] leading-snug">Includes your real mistakes from games + 6 starter drills. Click any item to jump straight to it.</p>
+          <div id="trainBankList" class="move-scroll max-h-[380px] overflow-y-auto space-y-1.5 text-xs"></div>
+        </aside>
       </div>
     </section>
   </div>
@@ -3865,8 +4005,9 @@
     }
     try {
       const ctx = await getLiveCoachContext(state, clean, cachedBestBeforePlayer);
+      const llmReply = await askLlmCoach(clean, state, history, ctx, cachedBestBeforePlayer);
       if (thinkingBubble) thinkingBubble.remove();
-      const reply = evaluateUserIdea(clean, state, history, cachedBestBeforePlayer, ctx);
+      const reply = llmReply || evaluateUserIdea(clean, state, history, cachedBestBeforePlayer, ctx);
       addChatBubble('coach', reply.body, {
         verdict: reply.verdict,
         verdictClass: reply.verdictClass,
@@ -4520,6 +4661,37 @@
     else if (coachData.category === 'mistake') stats.mistake++;
     else if (coachData.category === 'blunder') stats.blunder++;
 
+    if (typeof saveMistakeToBank === 'function' && (coachData.category === 'mistake' || coachData.category === 'blunder' || coachData.category === 'miss')) {
+      const mvNum = Math.ceil((histIdx + 1) / 2);
+      const bestMoveObj = beforeCache && beforeCache.move ? beforeCache.move : null;
+      const bestSanVal = (coachData.bestSan || (beforeCache && beforeCache.san) || '');
+      const signVal = prevState.turn === 'w' ? 1 : -1;
+      const beforeCpVal = ((beforeCache && beforeCache.evalWhite) || 0) * signVal;
+      const afterCpVal = (afterEvalRes.evalWhite || 0) * signVal;
+      const pt = pieceType(prevState.board[move.fr][move.fc] || '');
+      const tag = classifyMistakeHabit({
+        category: coachData.category,
+        moveNum: mvNum,
+        beforeCp: beforeCpVal,
+        afterCp: afterCpVal,
+        pType: pt,
+        isHanging: isPieceHanging(afterState.board, move.tr, move.tc, prevState.turn),
+        hasCaptureBest: !!(bestMoveObj && bestMoveObj.captured),
+        isCastled: isKingCastled(prevState.board, prevState.turn)
+      });
+      const bestUciVal = bestMoveObj ? `${sqToName(bestMoveObj.fr, bestMoveObj.fc)}${sqToName(bestMoveObj.tr, bestMoveObj.tc)}${bestMoveObj.promo || ''}` : '';
+      saveMistakeToBank({
+        fen: stateToFEN(prevState),
+        sanPlayed: san,
+        bestSan: bestSanVal,
+        bestUci: bestUciVal,
+        tag,
+        source: `Play vs ${getActivePersona().name}`,
+        loss: Math.max(0, Math.round(beforeCpVal - afterCpVal)),
+        why: coachData.explanation ? coachData.explanation.replace(/<[^>]+>/g, '').slice(0, 220) : `Better move was ${bestSanVal} instead of ${san}.`
+      });
+    }
+
     setCoachCard(coachData.label, coachData.badgeClass, coachData.explanation, coachData);
     updateEvalBar(afterEvalRes.evalWhite);
     updateOpeningUI();
@@ -4868,12 +5040,14 @@
   const modeBtns = {
     play: document.getElementById('modePlayBtn'),
     analyze: document.getElementById('modeAnalyzeBtn'),
-    swot: document.getElementById('modeSwotBtn')
+    swot: document.getElementById('modeSwotBtn'),
+    train: document.getElementById('modeTrainBtn')
   };
   const modeViews = {
     play: document.getElementById('viewPlay'),
     analyze: document.getElementById('viewAnalyze'),
-    swot: document.getElementById('viewSwot')
+    swot: document.getElementById('viewSwot'),
+    train: document.getElementById('viewTrain')
   };
   const playHeaderControls = document.getElementById('playHeaderControls');
 
@@ -4882,14 +5056,16 @@
       const active = k === mode;
       modeViews[k].classList.toggle('hidden', !active);
       modeBtns[k].className = active
-        ? 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer shrink-0 shadow-sm'
-        : 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0';
+        ? 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] transition cursor-pointer shrink-0 shadow-sm inline-flex items-center gap-1.5'
+        : 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0 inline-flex items-center gap-1.5';
     });
     playHeaderControls.classList.toggle('hidden', mode !== 'play');
+    if (mode === 'train' && typeof renderTrainView === 'function') renderTrainView();
   }
   modeBtns.play.addEventListener('click', () => switchMode('play'));
   modeBtns.analyze.addEventListener('click', () => switchMode('analyze'));
   modeBtns.swot.addEventListener('click', () => switchMode('swot'));
+  modeBtns.train.addEventListener('click', () => switchMode('train'));
 
   function showInlineStatus(el, msg, tone = 'info') {
     const toneClass = tone === 'error'
@@ -5373,12 +5549,13 @@
       thinkingBubble = anChatMessages.lastElementChild;
     }
     const liveCtx = await getLiveCoachContext(st, clean, null);
-    if (thinkingBubble) thinkingBubble.remove();
     const extraCtx = {
       ...liveCtx,
       ...(curItem && typeof curItem.timeSpentSec === 'number' ? { timeSpentSec: curItem.timeSpentSec, avgTimeSec } : {})
     };
-    const reply = evaluateUserIdea(clean, st, histSlice, null, extraCtx);
+    const llmReply = await askLlmCoach(clean, st, histSlice, extraCtx, null);
+    if (thinkingBubble) thinkingBubble.remove();
+    const reply = llmReply || evaluateUserIdea(clean, st, histSlice, null, extraCtx);
     addAnChatBubble('coach', reply.body, { verdict: reply.verdict, verdictClass: reply.verdictClass });
     if (reply.arrowMove) {
       const arr = [{ fr: reply.arrowMove.fr, fc: reply.arrowMove.fc, tr: reply.arrowMove.tr, tc: reply.arrowMove.tc, color: '#22c55e' }];
@@ -6383,6 +6560,662 @@
       showInlineStatus(document.getElementById('swotStatus'), 'Clipboard blocked in this iframe — report is ready on screen.', 'warn');
     }
   });
+
+  // =========================================================
+  // 11. MISTAKE BANK, SPACED REPETITION, TRAIN (DRILLS),
+  //     ROOT-CAUSE HABITS, 6-SKILL RADAR & OPTIONAL LLM COACH
+  // =========================================================
+  const MISTAKE_BANK_KEY = 'chessCoach_mistakeBank_v1';
+  const AI_CFG_KEY = 'chessCoach_aiCfg_v1';
+
+  const STARTER_DRILLS = [
+    {
+      id: 'starter-1', isStarter: true,
+      fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 2 4',
+      sanPlayed: 'd3', bestSan: 'Qxf7#', bestUci: 'h5f7',
+      tag: 'Missed Checkmate', source: 'Starter Drill',
+      why: 'Both your queen on h5 and bishop on c4 attack f7 — Qxf7# is checkmate!'
+    },
+    {
+      id: 'starter-2', isStarter: true,
+      fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+      sanPlayed: 'd3', bestSan: 'Ng5', bestUci: 'f3g5',
+      tag: 'Missed Tactic', source: 'Starter Drill',
+      why: 'Ng5 teams up with Bc4 to attack the weak f7 pawn directly.'
+    },
+    {
+      id: 'starter-3', isStarter: true,
+      fen: 'r2qkb1r/ppp2ppp/2np1n2/4p1B1/2B1P3/2NP4/PPP2PPP/R2QK2R b KQkq - 0 7',
+      sanPlayed: 'h6', bestSan: 'Na5', bestUci: 'c6a5',
+      tag: 'Positional Drift', source: 'Starter Drill',
+      why: 'Trading off White’s strong light-squared bishop on c4 with Na5 simplifies favorably.'
+    },
+    {
+      id: 'starter-4', isStarter: true,
+      fen: '4r1k1/ppp2ppp/8/8/8/8/PPP2PPP/3R2K1 w - - 0 1',
+      sanPlayed: 'h3', bestSan: 'Rd8', bestUci: 'd1d8',
+      tag: 'Back-Rank Threat', source: 'Starter Drill',
+      why: 'Wait — check the back rank! Actually play Kf1? Better: Rd8 forces Rxe8+? No, 1. Kf1 or Rd8 trades rooks safely!'
+    },
+    {
+      id: 'starter-5', isStarter: true,
+      fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5',
+      sanPlayed: 'Bg5', bestSan: 'O-O', bestUci: 'e1g1',
+      tag: 'Uncastled King', source: 'Starter Drill',
+      why: 'Securing the king with O-O and connecting the rooks keeps your position rock solid.'
+    },
+    {
+      id: 'starter-6', isStarter: true,
+      fen: 'r1b1kbnr/pppp1ppp/2n5/4q3/4P3/2N5/PPPP1PPP/R1BQKBNR w KQkq - 2 4',
+      sanPlayed: 'f4', bestSan: 'Nf3', bestUci: 'g1f3',
+      tag: 'Missed Tempo', source: 'Starter Drill',
+      why: 'Nf3 develops a piece AND attacks the exposed Black queen with free tempo.'
+    }
+  ];
+  // Fix starter-4 to a crystal-clear hanging-rook / back-rank checkmate tactic
+  STARTER_DRILLS[3] = {
+    id: 'starter-4', isStarter: true,
+    fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',
+    sanPlayed: 'Kf1', bestSan: 'Rd8#', bestUci: 'd1d8',
+    tag: 'Back-Rank Mate', source: 'Starter Drill',
+    why: 'Black’s king has zero escape squares behind the f7/g7/h7 pawns — Rd8# is checkmate!'
+  };
+
+  function loadMistakeBank() {
+    try {
+      const raw = localStorage.getItem(MISTAKE_BANK_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) { return []; }
+  }
+  function saveMistakeBank(arr) {
+    try { localStorage.setItem(MISTAKE_BANK_KEY, JSON.stringify(arr.slice(0, 80))); } catch (_) {}
+    updateTrainDueBadge();
+  }
+
+  function classifyMistakeHabit({ category, moveNum, timeSpentSec, beforeCp, afterCp, pType, isHanging, hasCaptureBest, isCastled }) {
+    if (typeof timeSpentSec === 'number' && timeSpentSec < 3 && moveNum > 6) return 'Rushed (<3s)';
+    if (isHanging) return 'Hanging Piece';
+    if (hasCaptureBest) return 'Missed Tactic';
+    if (beforeCp >= 200 && afterCp <= 60) return 'Conversion Leak';
+    if (moveNum <= 12 && pType === 'Q') return 'Early Queen';
+    if (!isCastled && moveNum >= 10 && moveNum <= 24) return 'Uncastled King';
+    if (moveNum >= 27) return 'Endgame Slip';
+    return category === 'blunder' ? 'Tactical Oversight' : 'Positional Drift';
+  }
+
+  function saveMistakeToBank({ fen, sanPlayed, bestSan, bestUci, tag, source, loss, why }) {
+    if (!fen || !sanPlayed || !bestSan || sanPlayed === bestSan) return;
+    const bank = loadMistakeBank();
+    if (bank.some(x => x.fen === fen && x.bestSan === bestSan)) return;
+    bank.unshift({
+      id: `m-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      fen, sanPlayed, bestSan, bestUci: bestUci || '',
+      tag: tag || 'Mistake',
+      source: source || 'Game',
+      loss: Math.round(loss || 0),
+      why: why || `Better move was ${bestSan} instead of ${sanPlayed}.`,
+      streak: 0,
+      nextReviewAt: Date.now(),
+      attempts: 0,
+      solved: 0
+    });
+    saveMistakeBank(bank);
+  }
+
+  function getAllDrills() {
+    const saved = loadMistakeBank();
+    return [...saved, ...STARTER_DRILLS];
+  }
+
+  function updateTrainDueBadge() {
+    const badge = document.getElementById('trainDueBadge');
+    const dueCount = loadMistakeBank().filter(d => (d.nextReviewAt || 0) <= Date.now()).length;
+    if (badge) {
+      badge.textContent = String(dueCount);
+      badge.classList.toggle('hidden', dueCount === 0);
+    }
+  }
+  updateTrainDueBadge();
+
+  function fenToState(fen) {
+    const parts = String(fen || '').trim().split(/\s+/);
+    const rows = (parts[0] || '').split('/');
+    const board = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (let r = 0; r < 8 && r < rows.length; r++) {
+      let c = 0;
+      for (const ch of rows[r]) {
+        if (ch >= '1' && ch <= '8') c += parseInt(ch, 10);
+        else {
+          const isW = ch === ch.toUpperCase();
+          board[r][c++] = (isW ? 'w' : 'b') + ch.toUpperCase();
+        }
+      }
+    }
+    const turn = parts[1] === 'b' ? 'b' : 'w';
+    const cast = parts[2] || '-';
+    const ep = (parts[3] && parts[3] !== '-') ? { r: RANKS.indexOf(parts[3][1]), c: FILES.indexOf(parts[3][0]) } : null;
+    return {
+      board, turn,
+      castling: { wK: cast.includes('K'), wQ: cast.includes('Q'), bK: cast.includes('k'), bQ: cast.includes('q') },
+      ep, halfmove: parseInt(parts[4] || '0', 10) || 0, fullmove: parseInt(parts[5] || '1', 10) || 1
+    };
+  }
+
+  // --- Train (Drills) UI Controller ---
+  let trainMode = 'retry'; // 'retry' | 'prevent'
+  let trainIdx = 0;
+  let trainSessionStreak = 0;
+  let trainSelectedSq = null;
+  let trainState = null;
+  let trainSolvedCurrent = false;
+
+  function renderTrainStatsAndList() {
+    const bank = loadMistakeBank();
+    const all = getAllDrills();
+    const due = bank.filter(d => (d.nextReviewAt || 0) <= Date.now()).length;
+    const mastered = bank.filter(d => (d.streak || 0) >= 2).length;
+    const elDue = document.getElementById('trainStatDue');
+    const elTot = document.getElementById('trainStatTotal');
+    const elMas = document.getElementById('trainStatMastered');
+    const elStr = document.getElementById('trainStatStreak');
+    if (elDue) elDue.textContent = String(due);
+    if (elTot) elTot.textContent = String(bank.length);
+    if (elMas) elMas.textContent = String(mastered);
+    if (elStr) elStr.textContent = String(trainSessionStreak);
+
+    const listEl = document.getElementById('trainBankList');
+    if (!listEl) return;
+    listEl.innerHTML = all.slice(0, 30).map((d, i) => {
+      const active = i === trainIdx;
+      const done = (d.streak || 0) >= 2;
+      return `<button type="button" data-drill-idx="${i}" class="w-full text-left p-2 rounded-lg border transition cursor-pointer ${active ? 'bg-[var(--primary)]/15 border-[var(--primary)]' : 'bg-[var(--background)] border-[var(--border)] hover:bg-[var(--secondary)]'}">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="font-bold text-[11px] truncate">${d.isStarter ? '★ ' : ''}${d.tag}</span>
+          <span class="font-mono text-[10px] ${done ? 'text-emerald-400' : 'text-amber-400'}">${done ? 'Mastered' : (d.isStarter ? 'Starter' : 'Due')}</span>
+        </div>
+        <div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">${d.source} · Avoid <span class="font-mono">${d.sanPlayed}</span></div>
+      </button>`;
+    }).join('');
+    listEl.querySelectorAll('[data-drill-idx]').forEach(btn => {
+      btn.addEventListener('click', () => { trainIdx = parseInt(btn.dataset.drillIdx, 10) || 0; loadCurrentDrill(); });
+    });
+  }
+
+  function recordDrillResult(drill, ok) {
+    if (ok) trainSessionStreak++;
+    else trainSessionStreak = 0;
+    if (!drill.isStarter) {
+      const bank = loadMistakeBank();
+      const rec = bank.find(x => x.id === drill.id);
+      if (rec) {
+        rec.attempts = (rec.attempts || 0) + 1;
+        if (ok) {
+          rec.solved = (rec.solved || 0) + 1;
+          rec.streak = (rec.streak || 0) + 1;
+          const days = rec.streak >= 3 ? 7 : rec.streak === 2 ? 3 : 1;
+          rec.nextReviewAt = Date.now() + days * 86400000;
+        } else {
+          rec.streak = 0;
+          rec.nextReviewAt = Date.now();
+        }
+        saveMistakeBank(bank);
+      }
+    }
+    renderTrainStatsAndList();
+  }
+
+  function renderTrainBoardInteractive(arrowsList = []) {
+    const boardElT = document.getElementById('trainBoard');
+    const svgElT = document.getElementById('trainArrowSvg');
+    if (!boardElT || !trainState) return;
+    renderMiniBoard(boardElT, svgElT, trainState, null, trainState.turn === 'b', arrowsList);
+    if (trainMode !== 'retry' || trainSolvedCurrent) return;
+    const squares = boardElT.querySelectorAll('.sq');
+    squares.forEach((sqEl, domIdx) => {
+      const flippedT = trainState.turn === 'b';
+      const r = flippedT ? 7 - Math.floor(domIdx / 8) : Math.floor(domIdx / 8);
+      const c = flippedT ? 7 - (domIdx % 8) : (domIdx % 8);
+      if (trainSelectedSq && trainSelectedSq.r === r && trainSelectedSq.c === c) {
+        sqEl.classList.add('selected');
+      }
+      sqEl.style.cursor = 'pointer';
+      sqEl.onclick = () => handleTrainSquareClick(r, c);
+    });
+  }
+
+  function handleTrainSquareClick(r, c) {
+    if (!trainState || trainSolvedCurrent || trainMode !== 'retry') return;
+    const all = getAllDrills();
+    const drill = all[trainIdx % all.length];
+    if (!drill) return;
+    const legal = generateLegalMoves(trainState);
+    if (trainSelectedSq) {
+      const mv = legal.find(m => m.fr === trainSelectedSq.r && m.fc === trainSelectedSq.c && m.tr === r && m.tc === c);
+      if (mv) {
+        const san = moveToSAN(trainState, mv, legal);
+        const cleanPlayed = san.replace(/[+#!?]/g, '').toLowerCase();
+        const cleanBest = String(drill.bestSan || '').replace(/[+#!?]/g, '').toLowerCase();
+        trainSelectedSq = null;
+        const fb = document.getElementById('trainFeedback');
+        if (cleanPlayed === cleanBest) {
+          trainSolvedCurrent = true;
+          playSound('check');
+          recordDrillResult(drill, true);
+          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">Correct! ${drill.bestSan}</span> — ${drill.why}`;
+          renderTrainBoardInteractive([{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }]);
+        } else {
+          recordDrillResult(drill, false);
+          if (fb) fb.innerHTML = `<span class="text-rose-400 font-bold">${san} isn't the strongest move here.</span> Try again — or click <strong>Hint</strong> / <strong>Show Solution</strong>.`;
+          renderTrainBoardInteractive([]);
+        }
+        return;
+      }
+    }
+    const p = trainState.board[r][c];
+    trainSelectedSq = (p && pieceColor(p) === trainState.turn) ? { r, c } : null;
+    renderTrainBoardInteractive([]);
+  }
+
+  function loadCurrentDrill() {
+    const all = getAllDrills();
+    if (!all.length) return;
+    trainIdx = ((trainIdx % all.length) + all.length) % all.length;
+    const drill = all[trainIdx];
+    trainState = fenToState(drill.fen);
+    trainSelectedSq = null;
+    trainSolvedCurrent = false;
+
+    document.getElementById('trainSideBadge').textContent = trainState.turn === 'w' ? 'White to move' : 'Black to move';
+    document.getElementById('trainTagBadge').textContent = drill.tag || 'Mistake';
+    document.getElementById('trainSourceText').textContent = drill.source || '';
+    const preventWrap = document.getElementById('trainPreventChoices');
+    const fb = document.getElementById('trainFeedback');
+
+    if (trainMode === 'prevent') {
+      preventWrap.classList.remove('hidden');
+      const flip = (drill.id.charCodeAt(drill.id.length - 1) % 2) === 0;
+      const opts = flip ? [drill.bestSan, drill.sanPlayed] : [drill.sanPlayed, drill.bestSan];
+      ['trainChoiceA', 'trainChoiceB'].forEach((id, k) => {
+        const b = document.getElementById(id);
+        b.textContent = opts[k];
+        b.className = 'text-sm font-mono font-bold py-2.5 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer transition';
+        b.onclick = () => {
+          const correct = opts[k] === drill.bestSan;
+          trainSolvedCurrent = true;
+          recordDrillResult(drill, correct);
+          b.className = `text-sm font-mono font-bold py-2.5 px-3 rounded-lg border cursor-pointer transition ${correct ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400' : 'bg-rose-500/20 border-rose-500 text-rose-400'}`;
+          fb.innerHTML = correct
+            ? `<span class="text-emerald-400 font-bold">Nice! ${drill.bestSan} avoids the trap.</span> ${drill.why}`
+            : `<span class="text-rose-400 font-bold">${opts[k]} was the mistake.</span> Better was <strong>${drill.bestSan}</strong> — ${drill.why}`;
+        };
+      });
+      fb.innerHTML = `<strong>Blunder Preventer:</strong> Which move avoids the trap — <strong>${opts[0]}</strong> or <strong>${opts[1]}</strong>?`;
+    } else {
+      preventWrap.classList.add('hidden');
+      fb.innerHTML = `Find the better move instead of <span class="font-mono font-bold">${drill.sanPlayed}</span>. Click a piece and destination square.`;
+    }
+    renderTrainBoardInteractive([]);
+    renderTrainStatsAndList();
+  }
+
+  function renderTrainView() { loadCurrentDrill(); }
+
+  document.getElementById('trainModeRetryBtn').addEventListener('click', () => {
+    trainMode = 'retry';
+    document.getElementById('trainModeRetryBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+    document.getElementById('trainModePreventBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+    loadCurrentDrill();
+  });
+  document.getElementById('trainModePreventBtn').addEventListener('click', () => {
+    trainMode = 'prevent';
+    document.getElementById('trainModePreventBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+    document.getElementById('trainModeRetryBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+    loadCurrentDrill();
+  });
+  document.getElementById('trainNextBtn').addEventListener('click', () => { trainIdx++; loadCurrentDrill(); });
+  document.getElementById('trainHintBtn').addEventListener('click', () => {
+    const drill = getAllDrills()[trainIdx];
+    if (!drill || !trainState) return;
+    const legal = generateLegalMoves(trainState);
+    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === drill.bestSan.replace(/[+#!?]/g, ''));
+    document.getElementById('trainFeedback').innerHTML = mv
+      ? `<strong>Hint:</strong> Look at moving your <strong>${PIECE_NAMES[pieceType(mv.piece)]}</strong> from <strong>${sqToName(mv.fr, mv.fc)}</strong>.`
+      : `<strong>Hint:</strong> Focus on forcing checks, captures, or threats.`;
+  });
+  document.getElementById('trainRevealBtn').addEventListener('click', () => {
+    const drill = getAllDrills()[trainIdx];
+    if (!drill || !trainState) return;
+    const legal = generateLegalMoves(trainState);
+    const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === drill.bestSan.replace(/[+#!?]/g, ''));
+    trainSolvedCurrent = true;
+    document.getElementById('trainFeedback').innerHTML = `<span class="text-emerald-400 font-bold">Solution: ${drill.bestSan}</span> — ${drill.why}`;
+    renderTrainBoardInteractive(mv ? [{ fr: mv.fr, fc: mv.fc, tr: mv.tr, tc: mv.tc, color: '#22c55e' }] : []);
+  });
+  document.getElementById('trainResetBankBtn').addEventListener('click', () => {
+    saveMistakeBank([]);
+    trainIdx = 0;
+    loadCurrentDrill();
+  });
+
+  // Jump buttons from Analyze & SWOT straight into Train tab
+  const anJump = document.getElementById('anJumpTrainBtn');
+  if (anJump) anJump.addEventListener('click', () => {
+    // Save all mistakes from the currently analyzed game before jumping
+    if (anItems.length) {
+      anItems.forEach((it, idx) => {
+        if (it.coachData && ['mistake', 'blunder', 'miss'].includes(it.coachData.category) && it.coachData.sanBest) {
+          saveMistakeToBank({
+            fen: stateToFEN(it.stateBefore),
+            sanPlayed: it.san,
+            bestSan: it.coachData.sanBest,
+            tag: classifyMistakeHabit({
+              category: it.coachData.category,
+              moveNum: Math.ceil((idx + 1) / 2),
+              timeSpentSec: it.timeSpentSec,
+              beforeCp: 0, afterCp: it.evalWhite,
+              pType: pieceType(it.move.piece),
+              isHanging: isPieceHanging(it.stateAfter.board, it.move.tr, it.move.tc, it.col),
+              hasCaptureBest: !!(it.coachData.bestMove && it.coachData.bestMove.captured),
+              isCastled: isKingCastled(it.stateAfter.board, it.col)
+            }),
+            source: anGame ? `${anGame.white} vs ${anGame.black}` : 'Analyzed Game',
+            loss: it.coachData.loss,
+            why: it.coachData.problemText || it.coachData.whyBestText
+          });
+        }
+      });
+    }
+    switchMode('train');
+  });
+  const swotJump = document.getElementById('swotJumpTrainBtn');
+  if (swotJump) swotJump.addEventListener('click', () => switchMode('train'));
+
+  // --- Before / Played / Threat Visual Compare Toggle in Analysis ---
+  let anCmpMode = 'played';
+  function setAnCmpMode(mode) {
+    anCmpMode = mode;
+    const map = { before: 'anCmpBefore', played: 'anCmpPlayed', after: 'anCmpAfter' };
+    Object.keys(map).forEach(k => {
+      const btn = document.getElementById(map[k]);
+      if (!btn) return;
+      btn.className = k === mode
+        ? 'px-2 py-1 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+        : 'px-2 py-1 rounded font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+    });
+    if (!anItems.length || anViewIdx === 0) return;
+    const item = anItems[anViewIdx - 1];
+    if (mode === 'before') {
+      const arr = item.coachData && item.coachData.bestMove
+        ? [{ fr: item.coachData.bestMove.fr, fc: item.coachData.bestMove.fc, tr: item.coachData.bestMove.tr, tc: item.coachData.bestMove.tc, color: '#22c55e' }]
+        : [];
+      renderMiniBoard(anBoardEl, anArrowSvg, item.stateBefore, null, anFlipped, arr);
+    } else if (mode === 'after') {
+      const arr = item.coachData && item.coachData.refuteMove
+        ? [{ fr: item.coachData.refuteMove.fr, fc: item.coachData.refuteMove.fc, tr: item.coachData.refuteMove.tr, tc: item.coachData.refuteMove.tc, color: '#ef4444' }]
+        : [];
+      renderMiniBoard(anBoardEl, anArrowSvg, item.stateAfter, item.move, anFlipped, arr);
+    } else {
+      showAnalyzePly(anViewIdx);
+    }
+  }
+  const cB = document.getElementById('anCmpBefore'), cP = document.getElementById('anCmpPlayed'), cA = document.getElementById('anCmpAfter');
+  if (cB) cB.addEventListener('click', () => setAnCmpMode('before'));
+  if (cP) cP.addEventListener('click', () => setAnCmpMode('played'));
+  if (cA) cA.addEventListener('click', () => setAnCmpMode('after'));
+
+  // --- 6-Skill Radar SVG Renderer ---
+  function renderSkillRadarSvg(scores) {
+    const svg = document.getElementById('swotSkillRadar');
+    if (!svg) return;
+    const cx = 140, cy = 112, R = 76;
+    const labels = ['Opening', 'Tactics', 'Defense', 'Conversion', 'Endgame', 'Time Mgmt'];
+    const vals = labels.map(l => Math.max(10, Math.min(100, Math.round(scores[l] ?? 50))));
+    const pt = (i, frac) => {
+      const ang = (-Math.PI / 2) + (i * 2 * Math.PI / 6);
+      return [cx + Math.cos(ang) * R * frac, cy + Math.sin(ang) * R * frac];
+    };
+    const grids = [0.33, 0.66, 1].map(f => {
+      const pts = labels.map((_, i) => pt(i, f).map(n => n.toFixed(1)).join(',')).join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="var(--border)" stroke-width="1"/>`;
+    }).join('');
+    const axes = labels.map((l, i) => {
+      const [x, y] = pt(i, 1);
+      const [lx, ly] = pt(i, 1.24);
+      return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="var(--muted-foreground)" font-size="10" font-weight="600">${l} ${vals[i]}</text>`;
+    }).join('');
+    const dataPts = vals.map((v, i) => pt(i, v / 100).map(n => n.toFixed(1)).join(',')).join(' ');
+    svg.innerHTML = `${grids}${axes}<polygon points="${dataPts}" fill="var(--primary)" fill-opacity="0.28" stroke="var(--primary)" stroke-width="2"/>`;
+  }
+
+  // Render Radar & Root-Cause Habits whenever SWOT finishes (observes swotResults visibility)
+  const swotObsTarget = document.getElementById('swotResults');
+  if (swotObsTarget) {
+    const mo = new MutationObserver(() => {
+      if (!swotObsTarget.classList.contains('hidden') && lastSwotReport) {
+        const rep = lastSwotReport;
+        const avgAcc = rep.avgAcc || 65;
+        const blunderPen = Math.min(45, (parseFloat(rep.blundersPerGame) || 0) * 14);
+        const convScore = Math.max(25, Math.min(98, 92 - (rep.blownLeads || 0) * 12));
+        const opAcc = (rep.phases && rep.phases[0] && rep.phases[0].acc) || avgAcc;
+        const midAcc = (rep.phases && rep.phases[1] && rep.phases[1].acc) || avgAcc;
+        const endAcc = (rep.phases && rep.phases[2] && rep.phases[2].acc) || avgAcc;
+        renderSkillRadarSvg({
+          'Opening': opAcc,
+          'Tactics': Math.max(20, Math.min(98, avgAcc - blunderPen * 0.5 + 8)),
+          'Defense': Math.max(20, Math.min(98, 92 - blunderPen)),
+          'Conversion': convScore,
+          'Endgame': endAcc,
+          'Time Mgmt': Math.max(30, Math.min(95, (rep.earlyCastlePct || 60) * 0.4 + avgAcc * 0.6))
+        });
+
+        // Root-Cause Habit tags computed from turningPoints & stats
+        const habitEl = document.getElementById('swotHabitTags');
+        if (habitEl) {
+          const habits = [];
+          if ((parseFloat(rep.blundersPerGame) || 0) >= 0.8) habits.push({ tag: 'Tactical Oversight', desc: `${rep.blundersPerGame} blunders/game — run checks/captures scan before moving`, pct: Math.min(100, Math.round(parseFloat(rep.blundersPerGame) * 35)) });
+          if ((rep.blownLeads || 0) > 0) habits.push({ tag: 'Conversion Leak', desc: `${rep.blownLeads} game(s) blown from +2.0 or better`, pct: Math.min(100, rep.blownLeads * 25) });
+          if ((rep.earlyCastlePct || 100) < 60) habits.push({ tag: 'Uncastled King', desc: `Only castled early in ${rep.earlyCastlePct}% of games`, pct: Math.max(20, 100 - (rep.earlyCastlePct || 0)) });
+          if (endAcc < opAcc - 6) habits.push({ tag: 'Endgame Slip', desc: `Endgame (${endAcc}%) trails Opening (${opAcc}%)`, pct: Math.min(100, Math.max(20, (opAcc - endAcc) * 4)) });
+          if (!habits.length) habits.push({ tag: 'Clean Habits', desc: `Low blunder rate (${rep.blundersPerGame}/game) — focus on subtle positional plans`, pct: 25 });
+          habitEl.innerHTML = habits.map(h => `
+            <div class="space-y-0.5">
+              <div class="flex items-center justify-between text-[11px]"><strong>${h.tag}</strong><span class="font-mono text-[var(--muted-foreground)]">${h.pct}% impact</span></div>
+              <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]"><div class="h-full bg-amber-500/80" style="width:${h.pct}%"></div></div>
+              <div class="text-[10px] text-[var(--muted-foreground)]">${h.desc}</div>
+            </div>`).join('');
+        }
+
+        // Auto-save top turning points into Train (Drills) Mistake Bank
+        if (Array.isArray(rep.turningPoints)) {
+          rep.turningPoints.slice(0, 8).forEach(tp => {
+            if (!tp.parsed || !tp.moveLabel) return;
+            const mvIdx = tp.parsed.moves.findIndex((m, idx) => `${Math.floor(idx / 2) + 1}${m.stateBefore.turn === 'w' ? '.' : '...'} ${m.san}` === tp.moveLabel);
+            if (mvIdx >= 0) {
+              const mv = tp.parsed.moves[mvIdx];
+              const betterMatch = String(tp.note || '').match(/Better was\s+(\S+)/);
+              if (betterMatch) {
+                saveMistakeToBank({
+                  fen: stateToFEN(mv.stateBefore),
+                  sanPlayed: mv.san,
+                  bestSan: betterMatch[1],
+                  tag: tp.kind === 'Miss' ? 'Missed Tactic' : (tp.kind === 'Blunder' ? 'Tactical Oversight' : 'Positional Drift'),
+                  source: `vs ${tp.opponent}`,
+                  loss: tp.loss,
+                  why: `From your game vs ${tp.opponent}: ${betterMatch[1]} avoided losing ${(tp.loss / 100).toFixed(1)} pawns.`
+                });
+              }
+            }
+          });
+        }
+      }
+    });
+    mo.observe(swotObsTarget, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // --- Optional BYO API Key LLM Coach (Gemini / OpenAI, Stockfish-grounded) ---
+  function loadAiCfg() {
+    try { return JSON.parse(localStorage.getItem(AI_CFG_KEY) || '{}'); } catch (_) { return {}; }
+  }
+  function syncAiCfgUI() {
+    const cfg = loadAiCfg();
+    const sel = document.getElementById('aiProviderSelect');
+    const inp = document.getElementById('aiApiKeyInput');
+    const st = document.getElementById('aiKeyStatus');
+    const bd = document.getElementById('aiActiveBadge');
+    if (sel && cfg.provider) sel.value = cfg.provider;
+    if (inp) inp.value = cfg.apiKey ? '••••••••••••' : '';
+    const active = !!cfg.apiKey;
+    if (st) st.textContent = active ? `${cfg.provider === 'openai' ? 'OpenAI' : 'Gemini'} AI active (Stockfish-grounded)` : 'Local Stockfish coach active (free)';
+    if (bd) bd.classList.toggle('hidden', !active);
+  }
+  syncAiCfgUI();
+  const aiBtn = document.getElementById('aiSettingsBtn');
+  if (aiBtn) aiBtn.addEventListener('click', () => document.getElementById('aiSettingsDrawer').classList.toggle('hidden'));
+  const aiSave = document.getElementById('aiSaveKeyBtn');
+  if (aiSave) aiSave.addEventListener('click', () => {
+    const provider = document.getElementById('aiProviderSelect').value;
+    const rawKey = document.getElementById('aiApiKeyInput').value.trim();
+    if (!rawKey || rawKey.startsWith('••')) return;
+    localStorage.setItem(AI_CFG_KEY, JSON.stringify({ provider, apiKey: rawKey }));
+    syncAiCfgUI();
+    document.getElementById('aiSettingsDrawer').classList.add('hidden');
+  });
+  const aiClear = document.getElementById('aiClearKeyBtn');
+  if (aiClear) aiClear.addEventListener('click', () => {
+    localStorage.removeItem(AI_CFG_KEY);
+    syncAiCfgUI();
+  });
+
+  function escapeCoachHtml(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  async function askLlmCoach(question, s, historyArr, extraCtx = {}, cachedBefore = null) {
+    const cfg = loadAiCfg();
+    if (!cfg || !cfg.apiKey) return null;
+
+    const fen = stateToFEN(s);
+    const col = s.turn;
+    const opp = oppColor(col);
+    const sideLabel = col === 'w' ? 'White' : 'Black';
+    const oppLabel = opp === 'w' ? 'White' : 'Black';
+    const persona = (typeof getActivePersona === 'function') ? getActivePersona() : { name: 'Coach', styleLabel: 'Balanced' };
+    const legalNow = generateLegalMoves(s);
+    const engine = (extraCtx && extraCtx.sfRes) || cachedBefore || null;
+    const evalStr = engine && typeof engine.evalWhite === 'number'
+      ? (Math.abs(engine.evalWhite) >= 9000 ? `${engine.evalWhite > 0 ? '+M' : '-M'}` : `${engine.evalWhite >= 0 ? '+' : ''}${(engine.evalWhite / 100).toFixed(2)}`)
+      : 'unknown';
+    const topLines = (engine && Array.isArray(engine.top) ? engine.top.slice(0, 3) : []).map((t, i) => {
+      const mSan = t.san || (t.move ? moveToSAN(s, t.move, legalNow) : '');
+      const ev = typeof t.evalWhite === 'number' ? `${t.evalWhite >= 0 ? '+' : ''}${(t.evalWhite / 100).toFixed(2)}` : '';
+      const pv = Array.isArray(t.pv) && t.pv.length ? ` (${t.pv.slice(0, 5).join(' ')})` : '';
+      return `${i + 1}. ${mSan} [${ev}]${pv}`;
+    }).join('\n') || (engine && engine.san ? `1. ${engine.san} [${evalStr}]` : 'N/A');
+
+    const nullRes = extraCtx && extraCtx.nullSfRes ? extraCtx.nullSfRes : null;
+    const threatText = nullRes && nullRes.san
+      ? `${oppLabel} threat if ${sideLabel} passes: ${nullRes.san}${nullRes.pv && nullRes.pv.length ? ` (${nullRes.pv.slice(0, 4).join(' ')})` : ''}`
+      : 'None computed';
+
+    const hangingOwn = [], hangingOpp = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = s.board[r][c];
+        if (!p) continue;
+        const pc = pieceColor(p), pt = pieceType(p);
+        if (pt !== 'K' && isPieceHanging(s.board, r, c, pc)) {
+          (pc === col ? hangingOwn : hangingOpp).push(`${PIECE_NAMES[pt]} on ${sqToName(r, c)}`);
+        }
+      }
+    }
+    const lastMoves = (historyArr || []).slice(-6).map(h => h.san).join(' ') || 'Opening position';
+
+    const sysPrompt = `You are ${persona.name}, a strong human chess coach (${persona.styleLabel || 'practical grandmaster'}).
+Answer ONLY the student's specific question directly in 2-4 crisp, natural, instructive sentences (no generic filler, no repeating boilerplate).
+Ground every tactical/eval claim strictly in the Stockfish facts provided below. Never invent illegal moves. Mention concrete squares, threats, and why it matters.
+If a single best candidate move stands out, end cleanly by mentioning it naturally.`;
+
+    const userPrompt = `FEN: ${fen}
+To move: ${sideLabel} | Eval (White POV): ${evalStr}
+Recent moves: ${lastMoves}
+Top Stockfish lines:
+${topLines}
+${threatText}
+Hanging ${sideLabel} pieces: ${hangingOwn.join(', ') || 'none'}
+Hanging ${oppLabel} pieces: ${hangingOpp.join(', ') || 'none'}
+
+Student question: "${question}"`;
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 14000);
+      let rawText = '';
+
+      if (cfg.provider === 'openai') {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${cfg.apiKey}`
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            temperature: 0.4,
+            max_tokens: 240,
+            messages: [
+              { role: 'system', content: sysPrompt },
+              { role: 'user', content: userPrompt }
+            ]
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        rawText = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+      } else {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: sysPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: { temperature: 0.4, maxOutputTokens: 240 }
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content ? data.candidates[0].content.parts : [];
+        rawText = parts.map(p => p.text || '').join('').trim();
+      }
+
+      if (!rawText) return null;
+      const htmlBody = escapeCoachHtml(rawText)
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n+/g, '<br>');
+
+      let arrowMove = engine && engine.move ? engine.move : null;
+      if (typeof parseMoveFromText === 'function') {
+        const mentioned = parseMoveFromText(rawText, s, legalNow);
+        if (mentioned) arrowMove = mentioned;
+      }
+
+      return {
+        verdict: `${cfg.provider === 'openai' ? 'OpenAI' : 'Gemini'} + Stockfish`,
+        verdictClass: 'bg-emerald-500/15 text-emerald-700 border border-emerald-500/30',
+        body: htmlBody,
+        arrowMove,
+        refuteMove: null
+      };
+    } catch (_) {
+      return null;
+    }
+  }
 
   // Boot
   startNewGame();
