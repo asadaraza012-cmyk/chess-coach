@@ -6338,6 +6338,7 @@
   function renderSwotReport(rep) {
     lastSwotReport = rep;
     document.getElementById('swotReport').classList.remove('hidden');
+    if (typeof renderSwotRadarAndHabits === 'function') renderSwotRadarAndHabits(rep);
     document.getElementById('swotReportTitle').textContent = `SWOT Report: ${rep.player}`;
     document.getElementById('swotSourceBadge').textContent = `${rep.totalGames} games · ${rep.totalMovesAnalyzed} moves · ${rep.sourceLabel}`;
     document.getElementById('swotExecutiveSummary').textContent = rep.summary;
@@ -7407,7 +7408,8 @@
   function renderSkillRadarSvg(scores) {
     const svg = document.getElementById('swotSkillRadar');
     if (!svg) return;
-    const cx = 140, cy = 112, R = 76;
+    svg.setAttribute('viewBox', '0 0 320 236');
+    const cx = 160, cy = 118, R = 70;
     const labels = ['Opening', 'Tactics', 'Defense', 'Conversion', 'Endgame', 'Time Mgmt'];
     const vals = labels.map(l => Math.max(10, Math.min(100, Math.round(scores[l] ?? 50))));
     const pt = (i, frac) => {
@@ -7420,77 +7422,71 @@
     }).join('');
     const axes = labels.map((l, i) => {
       const [x, y] = pt(i, 1);
-      const [lx, ly] = pt(i, 1.24);
+      const [lx, ly] = pt(i, 1.32);
+      const [dx, dy] = pt(i, vals[i] / 100);
       return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>
-        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="var(--muted-foreground)" font-size="10" font-weight="600">${l} ${vals[i]}</text>`;
+        <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="3.2" fill="var(--primary)"/>
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="var(--muted-foreground)" font-size="10.5" font-weight="600">${l} ${vals[i]}</text>`;
     }).join('');
     const dataPts = vals.map((v, i) => pt(i, v / 100).map(n => n.toFixed(1)).join(',')).join(' ');
-    svg.innerHTML = `${grids}${axes}<polygon points="${dataPts}" fill="var(--primary)" fill-opacity="0.28" stroke="var(--primary)" stroke-width="2"/>`;
+    svg.innerHTML = `${grids}<polygon points="${dataPts}" fill="var(--primary)" fill-opacity="0.28" stroke="var(--primary)" stroke-width="2"/>${axes}`;
   }
 
-  // Render Radar & Root-Cause Habits whenever SWOT finishes (observes swotResults visibility)
-  const swotObsTarget = document.getElementById('swotResults');
-  if (swotObsTarget) {
-    const mo = new MutationObserver(() => {
-      if (!swotObsTarget.classList.contains('hidden') && lastSwotReport) {
-        const rep = lastSwotReport;
-        const avgAcc = rep.avgAcc || 65;
-        const blunderPen = Math.min(45, (parseFloat(rep.blundersPerGame) || 0) * 14);
-        const convScore = Math.max(25, Math.min(98, 92 - (rep.blownLeads || 0) * 12));
-        const opAcc = (rep.phases && rep.phases[0] && rep.phases[0].acc) || avgAcc;
-        const midAcc = (rep.phases && rep.phases[1] && rep.phases[1].acc) || avgAcc;
-        const endAcc = (rep.phases && rep.phases[2] && rep.phases[2].acc) || avgAcc;
-        renderSkillRadarSvg({
-          'Opening': opAcc,
-          'Tactics': Math.max(20, Math.min(98, avgAcc - blunderPen * 0.5 + 8)),
-          'Defense': Math.max(20, Math.min(98, 92 - blunderPen)),
-          'Conversion': convScore,
-          'Endgame': endAcc,
-          'Time Mgmt': Math.max(30, Math.min(95, (rep.earlyCastlePct || 60) * 0.4 + avgAcc * 0.6))
-        });
-
-        // Root-Cause Habit tags computed from turningPoints & stats
-        const habitEl = document.getElementById('swotHabitTags');
-        if (habitEl) {
-          const habits = [];
-          if ((parseFloat(rep.blundersPerGame) || 0) >= 0.8) habits.push({ tag: 'Tactical Oversight', desc: `${rep.blundersPerGame} blunders/game — run checks/captures scan before moving`, pct: Math.min(100, Math.round(parseFloat(rep.blundersPerGame) * 35)) });
-          if ((rep.blownLeads || 0) > 0) habits.push({ tag: 'Conversion Leak', desc: `${rep.blownLeads} game(s) blown from +2.0 or better`, pct: Math.min(100, rep.blownLeads * 25) });
-          if ((rep.earlyCastlePct || 100) < 60) habits.push({ tag: 'Uncastled King', desc: `Only castled early in ${rep.earlyCastlePct}% of games`, pct: Math.max(20, 100 - (rep.earlyCastlePct || 0)) });
-          if (endAcc < opAcc - 6) habits.push({ tag: 'Endgame Slip', desc: `Endgame (${endAcc}%) trails Opening (${opAcc}%)`, pct: Math.min(100, Math.max(20, (opAcc - endAcc) * 4)) });
-          if (!habits.length) habits.push({ tag: 'Clean Habits', desc: `Low blunder rate (${rep.blundersPerGame}/game) — focus on subtle positional plans`, pct: 25 });
-          habitEl.innerHTML = habits.map(h => `
-            <div class="space-y-0.5">
-              <div class="flex items-center justify-between text-[11px]"><strong>${h.tag}</strong><span class="font-mono text-[var(--muted-foreground)]">${h.pct}% impact</span></div>
-              <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]"><div class="h-full bg-amber-500/80" style="width:${h.pct}%"></div></div>
-              <div class="text-[10px] text-[var(--muted-foreground)]">${h.desc}</div>
-            </div>`).join('');
-        }
-
-        // Auto-save top turning points into Train (Drills) Mistake Bank
-        if (Array.isArray(rep.turningPoints)) {
-          rep.turningPoints.slice(0, 8).forEach(tp => {
-            if (!tp.parsed || !tp.moveLabel) return;
-            const mvIdx = tp.parsed.moves.findIndex((m, idx) => `${Math.floor(idx / 2) + 1}${m.stateBefore.turn === 'w' ? '.' : '...'} ${m.san}` === tp.moveLabel);
-            if (mvIdx >= 0) {
-              const mv = tp.parsed.moves[mvIdx];
-              const betterMatch = String(tp.note || '').match(/Better was\s+(\S+)/);
-              if (betterMatch) {
-                saveMistakeToBank({
-                  fen: stateToFEN(mv.stateBefore),
-                  sanPlayed: mv.san,
-                  bestSan: betterMatch[1],
-                  tag: tp.kind === 'Miss' ? 'Missed Tactic' : (tp.kind === 'Blunder' ? 'Tactical Oversight' : 'Positional Drift'),
-                  source: `vs ${tp.opponent}`,
-                  loss: tp.loss,
-                  why: `From your game vs ${tp.opponent}: ${betterMatch[1]} avoided losing ${(tp.loss / 100).toFixed(1)} pawns.`
-                });
-              }
-            }
-          });
-        }
-      }
+  function renderSwotRadarAndHabits(rep) {
+    if (!rep) return;
+    const avgAcc = rep.avgAcc || 65;
+    const blunderPen = Math.min(45, (parseFloat(rep.blundersPerGame) || 0) * 14);
+    const convScore = Math.max(25, Math.min(98, 92 - (rep.blownLeads || 0) * 12));
+    const opAcc = (rep.phases && rep.phases[0] && rep.phases[0].acc) || avgAcc;
+    const endAcc = (rep.phases && rep.phases[2] && rep.phases[2].acc) || avgAcc;
+    renderSkillRadarSvg({
+      'Opening': opAcc,
+      'Tactics': Math.max(20, Math.min(98, avgAcc - blunderPen * 0.5 + 8)),
+      'Defense': Math.max(20, Math.min(98, 92 - blunderPen)),
+      'Conversion': convScore,
+      'Endgame': endAcc,
+      'Time Mgmt': Math.max(30, Math.min(95, (rep.earlyCastlePct || 60) * 0.4 + avgAcc * 0.6))
     });
-    mo.observe(swotObsTarget, { attributes: true, attributeFilter: ['class'] });
+
+    // Root-Cause Habit tags computed from turningPoints & stats
+    const habitEl = document.getElementById('swotHabitTags');
+    if (habitEl) {
+      const habits = [];
+      if ((parseFloat(rep.blundersPerGame) || 0) >= 0.8) habits.push({ tag: 'Tactical Oversight', desc: `${rep.blundersPerGame} blunders/game — run checks/captures scan before moving`, pct: Math.min(100, Math.round(parseFloat(rep.blundersPerGame) * 35)) });
+      if ((rep.blownLeads || 0) > 0) habits.push({ tag: 'Conversion Leak', desc: `${rep.blownLeads} game(s) blown from +2.0 or better`, pct: Math.min(100, rep.blownLeads * 25) });
+      if ((rep.earlyCastlePct || 100) < 60) habits.push({ tag: 'Uncastled King', desc: `Only castled early in ${rep.earlyCastlePct}% of games`, pct: Math.max(20, 100 - (rep.earlyCastlePct || 0)) });
+      if (endAcc < opAcc - 6) habits.push({ tag: 'Endgame Slip', desc: `Endgame (${endAcc}%) trails Opening (${opAcc}%)`, pct: Math.min(100, Math.max(20, (opAcc - endAcc) * 4)) });
+      if (!habits.length) habits.push({ tag: 'Clean Habits', desc: `Low blunder rate (${rep.blundersPerGame}/game) — focus on subtle positional plans`, pct: 25 });
+      habitEl.innerHTML = habits.map(h => `
+        <div class="space-y-0.5">
+          <div class="flex items-center justify-between text-[11px]"><strong>${h.tag}</strong><span class="font-mono text-[var(--muted-foreground)]">${h.pct}% impact</span></div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]"><div class="h-full bg-amber-500/80" style="width:${h.pct}%"></div></div>
+          <div class="text-[10px] text-[var(--muted-foreground)]">${h.desc}</div>
+        </div>`).join('');
+    }
+
+    // Auto-save top turning points into Train (Drills) Mistake Bank
+    if (Array.isArray(rep.turningPoints)) {
+      rep.turningPoints.slice(0, 8).forEach(tp => {
+        if (!tp.parsed || !tp.moveLabel) return;
+        const mvIdx = tp.parsed.moves.findIndex((m, idx) => `${Math.floor(idx / 2) + 1}${m.stateBefore.turn === 'w' ? '.' : '...'} ${m.san}` === tp.moveLabel);
+        if (mvIdx >= 0) {
+          const mv = tp.parsed.moves[mvIdx];
+          const betterMatch = String(tp.note || '').match(/Better was\s+(\S+)/);
+          if (betterMatch) {
+            saveMistakeToBank({
+              fen: stateToFEN(mv.stateBefore),
+              sanPlayed: mv.san,
+              bestSan: betterMatch[1],
+              tag: tp.kind === 'Miss' ? 'Missed Tactic' : (tp.kind === 'Blunder' ? 'Tactical Oversight' : 'Positional Drift'),
+              source: `vs ${tp.opponent}`,
+              loss: tp.loss,
+              why: `From your game vs ${tp.opponent}: ${betterMatch[1]} avoided losing ${(tp.loss / 100).toFixed(1)} pawns.`
+            });
+          }
+        }
+      });
+    }
   }
 
   // --- AI Coach (Free No-Key AI default via Pollinations.ai, Local Offline, or optional BYO Gemini/OpenAI key) ---
