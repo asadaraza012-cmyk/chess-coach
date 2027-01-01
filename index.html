@@ -908,22 +908,40 @@
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2">
             <div class="flex items-center justify-between gap-2">
               <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">6-Skill Performance Radar</h4>
-              <span class="text-[10px] text-[var(--muted-foreground)]">0–100 score</span>
+              <span class="text-[10px] text-[var(--muted-foreground)]">Tap any skill below</span>
             </div>
             <div class="flex items-center justify-center">
-              <svg id="swotSkillRadar" viewBox="0 0 280 220" class="w-full max-w-[270px] h-[200px]" aria-label="6-Skill Radar Chart"></svg>
+              <svg id="swotSkillRadar" viewBox="0 0 320 236" class="w-full max-w-[290px] h-[205px]" aria-label="6-Skill Radar Chart"></svg>
             </div>
+            <div id="swotSkillChips" class="grid grid-cols-3 gap-1 text-[10px]"></div>
           </div>
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2.5 flex flex-col justify-between">
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Root-Cause Mistake Habits</h4>
-                <span class="text-[10px] text-[var(--muted-foreground)]">Why errors happen</span>
+                <span class="text-[10px] text-[var(--muted-foreground)]">Tap habit to inspect</span>
               </div>
               <div id="swotHabitTags" class="space-y-1.5 text-xs"></div>
             </div>
             <button id="swotJumpTrainBtn" type="button" class="w-full text-xs font-semibold py-2 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/35 hover:bg-amber-500/25 cursor-pointer">Practice These Mistakes in Train (Drills) →</button>
           </div>
+        </div>
+
+        <!-- Best & Toughest Game Highlights -->
+        <div id="swotHighlights" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+
+        <!-- Interactive Insight Drilldown Panel (opens when clicking any SWOT insight) -->
+        <div id="swotDrilldown" class="hidden bg-[var(--card)] border-2 border-[var(--primary)]/50 rounded-xl p-4 shadow-md space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div id="swotDdKicker" class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">Insight Detail</div>
+              <h4 id="swotDdTitle" class="text-sm font-bold tracking-tight">—</h4>
+            </div>
+            <button id="swotDdCloseBtn" type="button" class="text-[11px] font-semibold px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">Close</button>
+          </div>
+          <p id="swotDdAdvice" class="text-xs leading-relaxed text-[var(--foreground)]"></p>
+          <div id="swotDdItems" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+          <div id="swotDdActions" class="flex flex-wrap gap-2 pt-1"></div>
         </div>
 
         <!-- Top Turning Points (Biggest Blunders / Misses) -->
@@ -2287,10 +2305,7 @@
       parts.push(`In this endgame, the king is a fighting piece — <strong>${san}</strong> marches it toward the action on <strong>${dest}</strong>.`);
     } else {
       const afterMv = applyMove(s, m);
-      const afterLegalOwn = generateLegalMoves({ ...afterMv, turn: s.turn });
-      const newMob = afterLegalOwn.filter(lm => lm.fr === m.tr && lm.fc === m.tc).length;
-      const beforeMob = generateLegalMoves(s).filter(lm => lm.fr === m.fr && lm.fc === m.fc).length;
-      const centerBonus = countCenterControl(afterMv.board, s.turn) - countCenterControl(s.board, s.turn);
+      const opp = oppColor(s.turn);
       const newlyDefended = (() => {
         for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
           const p = s.board[r][c];
@@ -2302,19 +2317,67 @@
         }
         return null;
       })();
+      const wasAttacked = isSquareAttacked(s.board, m.fr, m.fc, opp) && !isSquareAttacked(afterMv.board, m.tr, m.tc, opp);
+      const attackedTargets = [];
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = afterMv.board[r][c];
+        if (!p || pieceColor(p) !== opp || pieceType(p) === 'K') continue;
+        if (!isSquareAttacked(s.board, r, c, s.turn) && isSquareAttacked(afterMv.board, r, c, s.turn)) {
+          attackedTargets.push({ name: PIECE_NAMES[pieceType(p)], sq: sqToName(r, c), v: PIECE_VALUES[pieceType(p)] });
+        }
+      }
+      attackedTargets.sort((a, b) => b.v - a.v);
+
+      const isOpenFileRook = pType === 'R' && (() => {
+        let ownP = 0, oppP = 0;
+        for (let r = 0; r < 8; r++) {
+          const q = afterMv.board[r][m.tc];
+          if (q && pieceType(q) === 'P') { if (pieceColor(q) === s.turn) ownP++; else oppP++; }
+        }
+        return ownP === 0 ? (oppP === 0 ? 'open' : 'half-open') : '';
+      })();
+
+      const isLuft = pType === 'P' && (m.fr === 6 || m.fr === 1) && (m.tc >= 5 || m.tc <= 2) && (() => {
+        const k = findKing(s.board, s.turn);
+        return k && Math.abs(k.r - m.fr) <= 1 && Math.abs(k.c - m.fc) <= 1;
+      })();
+
+      const isPassedPush = pType === 'P' && ((s.turn === 'w' && m.tr <= 3) || (s.turn === 'b' && m.tr >= 4));
+      const isCentralizing = (m.tr >= 2 && m.tr <= 5 && m.tc >= 2 && m.tc <= 5) && (m.fr < 2 || m.fr > 5 || m.fc < 2 || m.fc > 5);
+
       if (newlyDefended) {
-        parts.push(`<strong>${san}</strong> steps in to defend your hanging ${newlyDefended} from <strong>${dest}</strong>.`);
-      } else if (centerBonus > 0) {
-        parts.push(`<strong>${san}</strong> moves the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, adding control over <strong>${centerBonus}</strong> extra central square${centerBonus > 1 ? 's' : ''}.`);
-      } else if (newMob > beforeMob + 1) {
-        parts.push(`<strong>${san}</strong> activates the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong>, opening up <strong>${newMob}</strong> legal squares (up from ${beforeMob}).`);
+        parts.push(`<strong>${san}</strong> steps in from ${from} to protect your ${newlyDefended}, tightening up your position.`);
+      } else if (wasAttacked && PIECE_VALUES[pType] >= 300) {
+        parts.push(`<strong>${san}</strong> pulls your ${PIECE_NAMES[pType]} out of danger on ${from} and gives it a safer home on <strong>${dest}</strong>.`);
+      } else if (isOpenFileRook) {
+        const fName = FILES[m.tc];
+        parts.push(`<strong>${san}</strong> puts your rook on the ${isOpenFileRook} <strong>${fName}-file</strong>, increasing pressure right down the board.`);
+      } else if (attackedTargets.length && attackedTargets[0].v >= 300) {
+        parts.push(`<strong>${san}</strong> repositions your ${PIECE_NAMES[pType]} to <strong>${dest}</strong> and puts immediate pressure on their ${attackedTargets[0].name} on <strong>${attackedTargets[0].sq}</strong>.`);
+      } else if (isLuft) {
+        parts.push(`<strong>${san}</strong> gives your king breathing room (luft) so you don't get caught by back-rank tactics later.`);
+      } else if (isPassedPush) {
+        parts.push(`<strong>${san}</strong> pushes your pawn deeper toward promotion, forcing your opponent to keep watching <strong>${dest}</strong>.`);
+      } else if (isCentralizing) {
+        parts.push(humanPick(seed, [
+          `<strong>${san}</strong> brings your ${PIECE_NAMES[pType]} into the heart of the board on <strong>${dest}</strong> where it can influence both sides.`,
+          `Moving the ${PIECE_NAMES[pType]} to <strong>${dest}</strong> with <strong>${san}</strong> improves your coordination and keeps active plans open.`
+        ]));
+      } else if (pType === 'P') {
+        parts.push(humanPick(seed, [
+          `<strong>${san}</strong> reshapes the pawn structure and helps free up lines for your pieces.`,
+          `<strong>${san}</strong> claims a bit more room and prepares a cleaner setup for your next piece move.`
+        ]));
       } else {
-        parts.push(`<strong>${san}</strong> reroutes the ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong> to prepare its next jump.`);
+        parts.push(humanPick(seed, [
+          `<strong>${san}</strong> shifts your ${PIECE_NAMES[pType]} to a more flexible square on <strong>${dest}</strong>, improving harmony before the next strike.`,
+          `<strong>${san}</strong> quietly upgrades your ${PIECE_NAMES[pType]} from ${from} to <strong>${dest}</strong> so your pieces support each other better.`
+        ]));
       }
     }
 
     if (pv && pv.length > 1) {
-      const lead = humanPick(seed + 'pv', ['The idea continues:', 'Expected continuation:', 'What follows is:']);
+      const lead = humanPick(seed + 'pv', ['A natural follow-up is', 'From here, play often goes', 'The concrete idea continues']);
       parts.push(`${lead} <span class="font-mono">${pv.slice(0, 4).join(' ')}</span>.`);
     }
     return parts.join(' ');
@@ -6351,81 +6414,305 @@
     document.getElementById('swotMissRate').textContent = `${rep.mistakesPerGame} ? · ${rep.missesPerGame} miss`;
     document.getElementById('swotCastlePct').textContent = `${rep.earlyCastlePct}%`;
 
-    const fillList = (id, items, dotColor) => {
-      document.getElementById(id).innerHTML = items.map(it =>
-        `<li class="flex items-start gap-2"><span class="w-1.5 h-1.5 rounded-full ${dotColor} mt-1.5 shrink-0"></span><span>${it}</span></li>`
-      ).join('');
+    const openGameInAnalyze = (rawPgn, parsed) => {
+      document.getElementById('anPgnInput').value = rawPgn;
+      switchMode('analyze');
+      runSingleGameReview(parsed, 12);
     };
-    fillList('swotStrengths', rep.strengths, 'bg-emerald-500');
-    fillList('swotWeaknesses', rep.weaknesses, 'bg-rose-500');
-    fillList('swotOpportunities', rep.opportunities, 'bg-sky-500');
-    fillList('swotThreats', rep.threats, 'bg-amber-500');
 
-    // Phase bars
-    document.getElementById('swotPhases').innerHTML = rep.phases.map(p => {
+    const ddWrap = document.getElementById('swotDrilldown');
+    const ddClose = document.getElementById('swotDdCloseBtn');
+    if (ddClose && !ddClose._wired) {
+      ddClose._wired = true;
+      ddClose.addEventListener('click', () => { if (ddWrap) ddWrap.classList.add('hidden'); });
+    }
+
+    const openSwotDrilldown = ({ kicker, title, advice, items = [], actions = [] }) => {
+      if (!ddWrap) return;
+      ddWrap.classList.remove('hidden');
+      document.getElementById('swotDdKicker').textContent = kicker || 'Insight Detail';
+      document.getElementById('swotDdTitle').textContent = title || '';
+      document.getElementById('swotDdAdvice').innerHTML = advice || '';
+      const itemsEl = document.getElementById('swotDdItems');
+      itemsEl.innerHTML = '';
+      if (!items.length) {
+        itemsEl.innerHTML = `<div class="col-span-full text-[11px] text-[var(--muted-foreground)] italic">No specific games matched this filter — keep playing or review the full table below.</div>`;
+      } else {
+        items.slice(0, 8).forEach(it => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'text-left rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] p-2 space-y-0.5 transition cursor-pointer';
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="font-semibold text-[11px] truncate">${escapeCoachHtml(it.title)}</span>
+              ${it.badge ? `<span class="font-mono text-[10px] font-bold shrink-0 ${it.badgeCls || 'text-[var(--primary)]'}">${escapeCoachHtml(it.badge)}</span>` : ''}
+            </div>
+            <div class="text-[10px] text-[var(--muted-foreground)] truncate">${escapeCoachHtml(it.sub || '')}</div>`;
+          if (typeof it.onClick === 'function') btn.addEventListener('click', it.onClick);
+          itemsEl.appendChild(btn);
+        });
+      }
+      const actEl = document.getElementById('swotDdActions');
+      actEl.innerHTML = '';
+      actions.forEach(a => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = a.cls || 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer';
+        b.textContent = a.label;
+        b.addEventListener('click', a.onClick);
+        actEl.appendChild(b);
+      });
+      ddWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    window.__openSwotDrilldown = openSwotDrilldown;
+
+    const gameRowToDdItem = (gr) => ({
+      title: `${gr.color === 'w' ? 'White' : 'Black'} vs ${gr.opponent}`,
+      badge: `${gr.outcome === 'W' ? 'Win' : gr.outcome === 'L' ? 'Loss' : 'Draw'} · ${gr.acc}%`,
+      badgeCls: gr.outcome === 'W' ? 'text-emerald-400' : gr.outcome === 'L' ? 'text-rose-400' : 'text-[var(--muted-foreground)]',
+      sub: `${gr.opening} · ${gr.fullMoves} moves · ${gr.blunders} blunder${gr.blunders === 1 ? '' : 's'}`,
+      onClick: () => openGameInAnalyze(gr.rawPgn, gr.parsed)
+    });
+
+    const tpToDdItem = (tp) => ({
+      title: `${tp.moveLabel} vs ${tp.opponent}`,
+      badge: `${tp.kind} −${(tp.loss / 100).toFixed(1)}`,
+      badgeCls: 'text-rose-400',
+      sub: tp.note || 'Tap to open in Analyze Game',
+      onClick: () => openGameInAnalyze(tp.rawPgn, tp.parsed)
+    });
+
+    const fillList = (id, items, dotColor, kickerLabel) => {
+      const ul = document.getElementById(id);
+      ul.innerHTML = '';
+      items.forEach(it => {
+        const plain = it.replace(/<[^>]+>/g, '');
+        const li = document.createElement('li');
+        li.innerHTML = `<button type="button" class="w-full text-left flex items-start gap-2 rounded-lg p-1.5 -mx-1.5 hover:bg-[var(--background)] border border-transparent hover:border-[var(--border)] transition cursor-pointer">
+          <span class="w-1.5 h-1.5 rounded-full ${dotColor} mt-1.5 shrink-0"></span>
+          <span class="flex-1">${it}</span>
+          <span class="text-[10px] text-[var(--muted-foreground)] shrink-0 mt-0.5">→</span>
+        </button>`;
+        li.querySelector('button').addEventListener('click', () => {
+          const low = plain.toLowerCase();
+          let matched = [];
+          let advice = `Coach focus: <strong>${escapeCoachHtml(plain)}</strong>`;
+          if (low.includes('blunder') || low.includes('miss') || low.includes('tactic')) {
+            matched = rep.turningPoints.map(tpToDdItem);
+            advice += `<br><br>Before moving in sharp positions, pause for 3 seconds and run the <strong>Checks → Captures → Threats</strong> scan for both sides.`;
+          } else if (low.includes('opening') || low.includes('castle')) {
+            matched = [...rep.gameRows].sort((a, b) => a.acc - b.acc).slice(0, 6).map(gameRowToDdItem);
+            advice += `<br><br>Aim to develop minor pieces toward the center and castle within your first 10–12 moves before launching flank attacks.`;
+          } else if (low.includes('endgame')) {
+            matched = rep.gameRows.filter(g => g.fullMoves >= 28).map(gameRowToDdItem);
+            advice += `<br><br>In endgames, activate your king immediately, push passed pawns, and keep rooks active behind pawns.`;
+          } else if (low.includes('white') && !low.includes('black')) {
+            matched = rep.gameRows.filter(g => g.color === 'w').map(gameRowToDdItem);
+          } else if (low.includes('black') && !low.includes('white')) {
+            matched = rep.gameRows.filter(g => g.color === 'b').map(gameRowToDdItem);
+          } else if (kickerLabel === 'Strength') {
+            matched = [...rep.gameRows].sort((a, b) => b.acc - a.acc).slice(0, 6).map(gameRowToDdItem);
+            advice += `<br><br>Double down on what already works well here — keep steering games toward these comfortable structures.`;
+          } else {
+            matched = [...rep.gameRows].sort((a, b) => a.acc - b.acc).slice(0, 6).map(gameRowToDdItem);
+            advice += `<br><br>Review the lowest-accuracy games below to spot the exact moment your plan stalled.`;
+          }
+          openSwotDrilldown({
+            kicker: kickerLabel,
+            title: plain.slice(0, 90),
+            advice,
+            items: matched,
+            actions: [{ label: 'Practice Mistakes in Train (Drills) →', onClick: () => switchMode('train') }]
+          });
+        });
+        ul.appendChild(li);
+      });
+    };
+    fillList('swotStrengths', rep.strengths, 'bg-emerald-500', 'Strength');
+    fillList('swotWeaknesses', rep.weaknesses, 'bg-rose-500', 'Weakness');
+    fillList('swotOpportunities', rep.opportunities, 'bg-sky-500', 'Opportunity');
+    fillList('swotThreats', rep.threats, 'bg-amber-500', 'Threat & Trap');
+
+    // Phase bars (clickable)
+    const phasesEl = document.getElementById('swotPhases');
+    phasesEl.innerHTML = rep.phases.map((p, idx) => {
       const col = p.acc >= 80 ? 'bg-emerald-500' : p.acc >= 68 ? 'bg-amber-500' : 'bg-rose-500';
-      return `<div class="space-y-1">
-        <div class="flex justify-between text-xs"><span class="font-semibold">${p.label}</span><span class="font-mono font-bold">${p.samples ? `${p.acc}%` : '—'} <span class="text-[10px] font-normal text-[var(--muted-foreground)]">(${p.samples} moves)</span></span></div>
+      return `<button type="button" data-phase-idx="${idx}" class="w-full text-left space-y-1 p-1.5 -mx-1.5 rounded-lg hover:bg-[var(--background)] border border-transparent hover:border-[var(--border)] transition cursor-pointer">
+        <div class="flex justify-between text-xs"><span class="font-semibold">${p.label}</span><span class="font-mono font-bold">${p.samples ? `${p.acc}%` : '—'} <span class="text-[10px] font-normal text-[var(--muted-foreground)]">(${p.samples} moves) →</span></span></div>
         <div class="w-full h-2 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
           <div class="h-full ${col} transition-all duration-300" style="width:${p.samples ? p.acc : 0}%;"></div>
         </div>
-      </div>`;
+      </button>`;
     }).join('');
+    phasesEl.querySelectorAll('button[data-phase-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.phaseIdx, 10);
+        const p = rep.phases[idx];
+        const tips = [
+          'Opening (Moves 1–10): Focus on fighting for the center, developing knights & bishops once each, and castling before pushing flank pawns.',
+          'Middlegame (Moves 11–26): Always ask "What is my opponent threatening?" before picking a plan. Improve your worst-placed piece.',
+          'Endgame (Moves 27+): Centralize your king immediately, create/advance passed pawns, and avoid rushing checks without a clear gain.'
+        ];
+        const matched = idx === 2
+          ? rep.gameRows.filter(g => g.fullMoves >= 27).sort((a, b) => a.acc - b.acc)
+          : idx === 1
+            ? rep.gameRows.filter(g => g.fullMoves >= 11).sort((a, b) => a.acc - b.acc)
+            : [...rep.gameRows].sort((a, b) => a.acc - b.acc);
+        openSwotDrilldown({
+          kicker: 'Game Phase Insight',
+          title: `${p.label} — ${p.acc}% accuracy (${p.samples} moves)`,
+          advice: tips[idx] || '',
+          items: matched.slice(0, 6).map(gameRowToDdItem),
+          actions: [{ label: 'Train Phase Mistakes →', onClick: () => switchMode('train') }]
+        });
+      });
+    });
 
-    // Opening breakdown
-    document.getElementById('swotOpenings').innerHTML = rep.openings.slice(0, 6).map(o => {
+    // Opening breakdown (clickable)
+    const opEl = document.getElementById('swotOpenings');
+    opEl.innerHTML = rep.openings.slice(0, 6).map((o, idx) => {
       const col = o.winRate >= 55 ? 'text-emerald-500' : o.winRate >= 45 ? 'text-amber-500' : 'text-rose-500';
-      return `<div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)]">
-        <span class="truncate font-medium">${o.name}</span>
-        <span class="font-mono text-[11px] shrink-0"><span class="${col} font-bold">${o.winRate}%</span> <span class="text-[var(--muted-foreground)]">(${o.games}g)</span></span>
-      </div>`;
+      return `<button type="button" data-op-idx="${idx}" class="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">
+        <span class="truncate font-medium">${escapeCoachHtml(o.name)}</span>
+        <span class="font-mono text-[11px] shrink-0"><span class="${col} font-bold">${o.winRate}%</span> <span class="text-[var(--muted-foreground)]">(${o.games}g) →</span></span>
+      </button>`;
     }).join('') || '<div class="text-[var(--muted-foreground)]">Not enough opening data.</div>';
+    opEl.querySelectorAll('button[data-op-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const o = rep.openings[parseInt(btn.dataset.opIdx, 10)];
+        if (!o) return;
+        const matched = rep.gameRows.filter(g => g.opening === o.name);
+        const advice = o.winRate >= 55
+          ? `<strong>Keep playing ${escapeCoachHtml(o.name)}!</strong> You score <strong>${o.winRate}%</strong> here — review your losses only to tighten up one tricky sideline.`
+          : `<strong>Focus area: ${escapeCoachHtml(o.name)}</strong> (${o.winRate}% score). Open the games below and check where you first left comfortable development or missed a tactical threat.`;
+        openSwotDrilldown({
+          kicker: 'Opening Repertoire',
+          title: `${o.name} — ${o.winRate}% (${o.games} game${o.games === 1 ? '' : 's'})`,
+          advice,
+          items: matched.map(gameRowToDdItem)
+        });
+      });
+    });
 
-    // Move Quality Distribution Stacked Bar
+    // Move Quality Distribution Stacked Bar (clickable legend)
     const qMeta = [
-      { key: 'best', label: 'Best / Exc', color: 'bg-emerald-500', text: 'text-emerald-500' },
-      { key: 'good', label: 'Good', color: 'bg-sky-500', text: 'text-sky-500' },
-      { key: 'inacc', label: 'Inacc ?!', color: 'bg-amber-500', text: 'text-amber-500' },
-      { key: 'miss', label: 'Miss ✕', color: 'bg-pink-500', text: 'text-pink-500' },
-      { key: 'mistake', label: 'Mistake ?', color: 'bg-orange-500', text: 'text-orange-500' },
-      { key: 'blunder', label: 'Blunder ??', color: 'bg-rose-500', text: 'text-rose-500' }
+      { key: 'best', label: 'Best / Exc', color: 'bg-emerald-500', text: 'text-emerald-500', filter: null },
+      { key: 'good', label: 'Good', color: 'bg-sky-500', text: 'text-sky-500', filter: null },
+      { key: 'inacc', label: 'Inacc ?!', color: 'bg-amber-500', text: 'text-amber-500', filter: 'Inaccuracy' },
+      { key: 'miss', label: 'Miss ✕', color: 'bg-pink-500', text: 'text-pink-500', filter: 'Miss' },
+      { key: 'mistake', label: 'Mistake ?', color: 'bg-orange-500', text: 'text-orange-500', filter: 'Mistake' },
+      { key: 'blunder', label: 'Blunder ??', color: 'bg-rose-500', text: 'text-rose-500', filter: 'Blunder' }
     ];
     const qTotal = Math.max(1, rep.totalMovesAnalyzed);
-    document.getElementById('swotAcplBadge').textContent = `ACPL: ${rep.acpl} cp · ${rep.totalMovesAnalyzed} moves checked`;
+    document.getElementById('swotAcplBadge').textContent = `Avg loss: ${rep.acpl} cp · ${rep.totalMovesAnalyzed} moves checked`;
     document.getElementById('swotQualityBar').innerHTML = qMeta.map(m => {
       const pct = (rep.qualityCounts[m.key] / qTotal) * 100;
       return pct > 0 ? `<div class="${m.color} h-full" style="width:${pct.toFixed(1)}%" title="${m.label}: ${rep.qualityCounts[m.key]} (${Math.round(pct)}%)"></div>` : '';
     }).join('');
-    document.getElementById('swotQualityLegend').innerHTML = qMeta.map(m => {
+    const qlEl = document.getElementById('swotQualityLegend');
+    qlEl.innerHTML = qMeta.map((m, idx) => {
       const cnt = rep.qualityCounts[m.key];
       const pct = Math.round((cnt / qTotal) * 100);
-      return `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full ${m.color}"></span><span class="font-medium">${m.label}:</span> <span class="font-mono font-bold ${m.text}">${cnt}</span> <span class="text-[var(--muted-foreground)] font-mono">(${pct}%)</span></span>`;
+      return `<button type="button" data-ql-idx="${idx}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-transparent hover:border-[var(--border)] hover:bg-[var(--background)] cursor-pointer transition"><span class="w-2 h-2 rounded-full ${m.color}"></span><span class="font-medium">${m.label}:</span> <span class="font-mono font-bold ${m.text}">${cnt}</span> <span class="text-[var(--muted-foreground)] font-mono">(${pct}%)</span></button>`;
     }).join('');
+    qlEl.querySelectorAll('button[data-ql-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = qMeta[parseInt(btn.dataset.qlIdx, 10)];
+        if (!m) return;
+        const matched = m.filter
+          ? rep.turningPoints.filter(tp => tp.kind === m.filter).map(tpToDdItem)
+          : [...rep.gameRows].sort((a, b) => b.acc - a.acc).slice(0, 6).map(gameRowToDdItem);
+        openSwotDrilldown({
+          kicker: 'Move Quality Breakdown',
+          title: `${m.label}: ${rep.qualityCounts[m.key]} moves (${Math.round((rep.qualityCounts[m.key] / qTotal) * 100)}%)`,
+          advice: m.filter
+            ? `These are the sharpest <strong>${m.label}</strong> moments found across your analyzed games. Tap any moment below to inspect it on the board.`
+            : `Your highest-accuracy games where solid and engine-approved moves drove strong results.`,
+          items: matched,
+          actions: m.filter ? [{ label: 'Drill These in Train →', onClick: () => switchMode('train') }] : []
+        });
+      });
+    });
 
-    // Playing Style & Tendencies
+    // Playing Style & Tendencies (clickable)
     document.getElementById('swotStyleBadge').textContent = rep.styleName;
-    document.getElementById('swotStyleMetrics').innerHTML = [
-      { k: 'Capture / Sharpness', v: `${rep.captureRate}%`, sub: `${rep.checkRate}% checks` },
-      { k: 'Avg 1st Error', v: rep.avgFirstErrorMove ? `Move ${rep.avgFirstErrorMove}` : 'None', sub: 'first mistake / blunder' },
-      { k: 'Castling Pref', v: `O-O ${rep.castleK} · O-O-O ${rep.castleQ}`, sub: `${rep.uncastledCount} uncastled` },
-      { k: 'Comebacks / Throws', v: `${rep.comebacks} / ${rep.blownLeads}`, sub: 'from ±2.0 swings' }
-    ].map(it => `<div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+    const styleDefs = [
+      { k: 'Capture / Sharpness', v: `${rep.captureRate}%`, sub: `${rep.checkRate}% checks`, advice: `Your style profile is <strong>${escapeCoachHtml(rep.styleName)}</strong>. Higher capture/check rates point to tactical, forcing play.`, games: () => [...rep.gameRows].sort((a, b) => a.fullMoves - b.fullMoves).slice(0, 6) },
+      { k: 'Avg 1st Error', v: rep.avgFirstErrorMove ? `Move ${rep.avgFirstErrorMove}` : 'None', sub: 'first mistake / blunder', advice: rep.avgFirstErrorMove && rep.avgFirstErrorMove <= 14 ? `Your first big slip often arrives early (around move ${rep.avgFirstErrorMove}). Slow down right when opening theory ends!` : `You generally stay clean through the opening — focus on maintaining calculation focus deeper in the middlegame.`, games: () => [...rep.gameRows].filter(g => g.blunders > 0).slice(0, 6) },
+      { k: 'Castling Pref', v: `O-O ${rep.castleK} · O-O-O ${rep.castleQ}`, sub: `${rep.uncastledCount} uncastled`, advice: rep.uncastledCount > 0 ? `You stayed uncastled in ${rep.uncastledCount} game(s). Unless the center is completely locked, prioritize king safety earlier.` : `Great king safety discipline — you castled consistently across your games!`, games: () => [...rep.gameRows].sort((a, b) => b.blunders - a.blunders).slice(0, 6) },
+      { k: 'Comebacks / Throws', v: `${rep.comebacks} / ${rep.blownLeads}`, sub: 'from ±2.0 swings', advice: rep.blownLeads > 0 ? `You threw ${rep.blownLeads} game(s) from +2.0 or better. When ahead, trade pieces carefully and neutralize counterplay instead of chasing flashy tactics.` : `Strong composure when ahead — keep simplifying cleanly when up material!`, games: () => rep.turningPoints.length ? null : [...rep.gameRows].filter(g => g.outcome !== 'W').slice(0, 6) }
+    ];
+    const smEl = document.getElementById('swotStyleMetrics');
+    smEl.innerHTML = styleDefs.map((it, idx) => `<button type="button" data-sm-idx="${idx}" class="text-left rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] p-2 transition cursor-pointer">
       <div class="text-[10px] text-[var(--muted-foreground)]">${it.k}</div>
       <div class="font-mono font-bold text-xs mt-0.5">${it.v}</div>
       <div class="text-[10px] text-[var(--muted-foreground)]">${it.sub}</div>
-    </div>`).join('');
+    </button>`).join('');
+    smEl.querySelectorAll('button[data-sm-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const d = styleDefs[parseInt(btn.dataset.smIdx, 10)];
+        const gs = d.games();
+        openSwotDrilldown({
+          kicker: 'Playing Style Tendency',
+          title: `${d.k}: ${d.v}`,
+          advice: d.advice,
+          items: gs ? gs.map(gameRowToDdItem) : rep.turningPoints.map(tpToDdItem)
+        });
+      });
+    });
 
-    // Game Length & Time Control Splits
-    document.getElementById('swotLengthStats').innerHTML = rep.lengthBuckets.map(b => {
+    // Game Length & Time Control Splits (clickable)
+    const lenEl = document.getElementById('swotLengthStats');
+    lenEl.innerHTML = rep.lengthBuckets.map((b, idx) => {
       const col = b.games ? (b.winRate >= 55 ? 'text-emerald-500' : b.winRate >= 45 ? 'text-amber-500' : 'text-rose-500') : 'text-[var(--muted-foreground)]';
-      return `<div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)]">
+      return `<button type="button" data-len-idx="${idx}" class="w-full text-left flex items-center justify-between gap-2 px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] transition cursor-pointer">
         <span class="font-medium">${b.label}</span>
-        <span class="font-mono text-[11px]"><span class="${col} font-bold">${b.games ? `${b.winRate}% win` : '—'}</span> <span class="text-[var(--muted-foreground)]">(${b.games}g)</span></span>
-      </div>`;
+        <span class="font-mono text-[11px]"><span class="${col} font-bold">${b.games ? `${b.winRate}% win` : '—'}</span> <span class="text-[var(--muted-foreground)]">(${b.games}g) →</span></span>
+      </button>`;
     }).join('');
+    lenEl.querySelectorAll('button[data-len-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.lenIdx, 10);
+        const b = rep.lengthBuckets[idx];
+        const matched = rep.gameRows.filter(g => idx === 0 ? g.fullMoves <= 25 : idx === 1 ? (g.fullMoves > 25 && g.fullMoves <= 40) : g.fullMoves > 40);
+        openSwotDrilldown({
+          kicker: 'Game Length Split',
+          title: `${b.label} — ${b.games ? `${b.winRate}% win rate` : 'No games'} (${b.games}g)`,
+          advice: idx === 2 ? 'Long games test endgame technique and stamina. Trade thoughtfully and keep your king active.' : idx === 0 ? 'Short games are usually decided by opening traps or early hanging pieces.' : 'Standard middlegame battles — focus on piece coordination and spotting opponent threats.',
+          items: matched.map(gameRowToDdItem)
+        });
+      });
+    });
+
     document.getElementById('swotTcStats').innerHTML = rep.tcBreakdown.map(tc =>
       `<span class="px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] font-mono text-[10px]"><strong>${tc.name}</strong>: ${tc.games}g (${tc.winRate}%)</span>`
     ).join('');
+
+    // Best & Toughest Game Highlights (clickable)
+    const hlEl = document.getElementById('swotHighlights');
+    if (hlEl && rep.gameRows.length) {
+      const bestG = [...rep.gameRows].sort((a, b) => (b.outcome === 'W' ? 10 : 0) + b.acc - ((a.outcome === 'W' ? 10 : 0) + a.acc))[0];
+      const worstG = [...rep.gameRows].sort((a, b) => (a.outcome === 'L' ? -10 : 0) + a.acc - ((b.outcome === 'L' ? -10 : 0) + b.acc))[0];
+      hlEl.innerHTML = '';
+      [
+        { label: 'Best Performance', g: bestG, cls: 'border-emerald-500/35 bg-emerald-500/5', badgeCls: 'text-emerald-400', note: 'Study what worked well here and repeat those opening/middlegame habits.' },
+        { label: 'Biggest Learning Game', g: worstG, cls: 'border-rose-500/35 bg-rose-500/5', badgeCls: 'text-rose-400', note: 'Your highest-value game to review — fixing 1–2 moments here pays off fast.' }
+      ].forEach(h => {
+        if (!h.g) return;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `text-left rounded-xl border p-3.5 space-y-1 transition hover:border-[var(--primary)] cursor-pointer ${h.cls}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider ${h.badgeCls}">${h.label}</span>
+            <span class="font-mono text-xs font-bold ${h.badgeCls}">${h.g.acc}% acc · ${h.g.blunders} ??</span>
+          </div>
+          <div class="text-xs font-bold">${h.g.color === 'w' ? 'White' : 'Black'} vs ${escapeCoachHtml(h.g.opponent)} <span class="font-normal text-[var(--muted-foreground)]">· ${escapeCoachHtml(h.g.opening)}</span></div>
+          <div class="text-[11px] text-[var(--muted-foreground)]">${h.note}</div>`;
+        card.addEventListener('click', () => openGameInAnalyze(h.g.rawPgn, h.g.parsed));
+        hlEl.appendChild(card);
+      });
+    }
 
     // Biggest Turning Points
     const tpEl = document.getElementById('swotTurningPoints');
@@ -7172,11 +7459,37 @@
     });
   }
 
+  function getHabitTakeaway(tag) {
+    const t = String(tag || '').toLowerCase();
+    if (t.includes('rush')) return 'Take 2 extra seconds on moves after the opening — fast captures often hide pins or hanging pieces.';
+    if (t.includes('hanging')) return 'Before letting go of a piece, check if any opponent piece attacks the square you are moving to or leaving behind.';
+    if (t.includes('tactic') || t.includes('miss')) return 'Scan Checks → Captures → Threats before choosing a quiet move.';
+    if (t.includes('conversion')) return 'When clearly ahead, simplify carefully and stop opponent counterplay instead of rushing.';
+    if (t.includes('queen')) return 'Develop knights and bishops before sending the queen out — early queen moves often lose time.';
+    if (t.includes('castle') || t.includes('king')) return 'Get your king castled before opening the center or launching a flank attack.';
+    if (t.includes('endgame')) return 'In endgames, activate your king early and support your passed pawns.';
+    return 'Always ask: "What is my opponent threatening, and what is the most active piece I can improve?"';
+  }
+
   function formatDrillWhy(drill) {
+    const parts = [];
+    const beforeSt = drill && drill.fen ? fenToState(drill.fen) : null;
+    if (beforeSt && drill.bestSan) {
+      const legalB = generateLegalMoves(beforeSt);
+      const bestMv = legalB.find(m => moveToSAN(beforeSt, m, legalB).replace(/[+#!?]/g, '') === String(drill.bestSan).replace(/[+#!?]/g, ''));
+      if (bestMv) {
+        const ideaHtml = explainWhyBestMove(beforeSt, bestMv, drill.bestSan, []);
+        if (ideaHtml) parts.push(`<div><span class="text-emerald-400 font-semibold">Idea:</span> ${ideaHtml}</div>`);
+      }
+    }
     const why = escapeCoachHtml(drill.why || '');
-    if (!why) return '';
-    if (drill.isStarter || !drill.sanPlayed) return why;
-    return `<span class="text-amber-400 font-semibold">Why ${escapeCoachHtml(drill.sanPlayed)} was worse:</span> ${why}`;
+    if (why && !drill.isStarter && drill.sanPlayed) {
+      parts.push(`<div class="mt-1"><span class="text-amber-400 font-semibold">Why ${escapeCoachHtml(drill.sanPlayed)} was worse:</span> ${why}</div>`);
+    } else if (why && !parts.length) {
+      parts.push(`<div>${why}</div>`);
+    }
+    parts.push(`<div class="mt-1.5 pt-1 border-t border-[var(--border)]/60 text-[11px] text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">Coach takeaway:</strong> ${escapeCoachHtml(getHabitTakeaway(drill.tag))}</div>`);
+    return parts.join('');
   }
 
   function handleTrainSquareClick(r, c) {
@@ -7309,9 +7622,17 @@
     const drill = cur.drill;
     const legal = generateLegalMoves(trainState);
     const mv = legal.find(m => moveToSAN(trainState, m, legal).replace(/[+#!?]/g, '') === String(drill.bestSan || '').replace(/[+#!?]/g, ''));
-    document.getElementById('trainFeedback').innerHTML = mv
-      ? `<strong>Hint:</strong> Look at moving your <strong>${PIECE_NAMES[pieceType(mv.piece)]}</strong> from <strong>${sqToName(mv.fr, mv.fc)}</strong>.`
-      : `<strong>Hint:</strong> Focus on forcing checks, captures, or threats.`;
+    if (!mv) {
+      document.getElementById('trainFeedback').innerHTML = `<strong>Hint:</strong> Focus on forcing checks, captures, or threats before choosing a quiet move.`;
+      return;
+    }
+    const sanBest = moveToSAN(trainState, mv, legal);
+    const theme = sanBest.includes('#') ? 'There is a forced checkmate!'
+      : sanBest.includes('+') ? 'Look for a forcing check.'
+      : mv.castle ? 'Prioritize king safety first.'
+      : mv.captured ? `Check what you can capture on ${sqToName(mv.tr, mv.tc)}.`
+      : 'Look for a move that improves coordination or protects a weak piece.';
+    document.getElementById('trainFeedback').innerHTML = `<strong>Hint:</strong> ${theme} Focus on your <strong>${PIECE_NAMES[pieceType(mv.piece)]}</strong> on <strong>${sqToName(mv.fr, mv.fc)}</strong>.`;
   });
   document.getElementById('trainRevealBtn').addEventListener('click', () => {
     const cur = getCurrentDrill();
@@ -7439,33 +7760,100 @@
     const convScore = Math.max(25, Math.min(98, 92 - (rep.blownLeads || 0) * 12));
     const opAcc = (rep.phases && rep.phases[0] && rep.phases[0].acc) || avgAcc;
     const endAcc = (rep.phases && rep.phases[2] && rep.phases[2].acc) || avgAcc;
-    renderSkillRadarSvg({
+    const skillScores = {
       'Opening': opAcc,
       'Tactics': Math.max(20, Math.min(98, avgAcc - blunderPen * 0.5 + 8)),
       'Defense': Math.max(20, Math.min(98, 92 - blunderPen)),
       'Conversion': convScore,
       'Endgame': endAcc,
       'Time Mgmt': Math.max(30, Math.min(95, (rep.earlyCastlePct || 60) * 0.4 + avgAcc * 0.6))
-    });
+    };
+    renderSkillRadarSvg(skillScores);
 
-    // Root-Cause Habit tags computed from turningPoints & stats
+    const skillChipsEl = document.getElementById('swotSkillChips');
+    if (skillChipsEl) {
+      const skillAdvice = {
+        'Opening': 'Focus on fighting for the center, developing minor pieces quickly, and castling before launching flank attacks.',
+        'Tactics': 'Pause for 3 seconds on every move and scan Checks → Captures → Threats for both sides.',
+        'Defense': 'Before committing to your own plan, ask "What is my opponent threatening right now?" and verify hanging pieces.',
+        'Conversion': 'When you are clearly ahead (+2.0 or more), avoid risky sacrifices — trade down calmly and neutralize counterplay.',
+        'Endgame': 'Activate your king immediately, push passed pawns, and keep rooks active behind pawns.',
+        'Time Mgmt': 'Keep a steady rhythm: move quickly in familiar openings and save extra seconds for sharp middlegame moments.'
+      };
+      const openDd = (cfg) => { if (typeof window.__openSwotDrilldown === 'function') window.__openSwotDrilldown(cfg); };
+      skillChipsEl.innerHTML = Object.keys(skillScores).map(name => {
+        const val = Math.round(skillScores[name]);
+        const cls = val >= 78 ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : val >= 62 ? 'text-amber-400 border-amber-500/30 bg-amber-500/10' : 'text-rose-400 border-rose-500/30 bg-rose-500/10';
+        return `<button type="button" data-skill-chip="${name}" class="px-1.5 py-1 rounded border text-center font-semibold cursor-pointer hover:opacity-85 ${cls}">${name} <span class="font-mono">${val}</span></button>`;
+      }).join('');
+      skillChipsEl.querySelectorAll('button[data-skill-chip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.skillChip;
+          const val = Math.round(skillScores[name]);
+          const tpItems = (rep.turningPoints || []).slice(0, 6).map(tp => ({
+            title: `${tp.moveLabel} vs ${tp.opponent}`,
+            badge: `${tp.kind} −${(tp.loss / 100).toFixed(1)}`,
+            badgeCls: 'text-rose-400',
+            sub: tp.note || 'Tap to review in Analyze Game',
+            onClick: () => {
+              document.getElementById('anPgnInput').value = tp.rawPgn;
+              switchMode('analyze');
+              runSingleGameReview(tp.parsed, 12);
+            }
+          }));
+          openDd({
+            kicker: '6-Skill Breakdown',
+            title: `${name}: ${val}/100 (${val >= 78 ? 'Strong' : val >= 62 ? 'Solid' : 'Needs Work'})`,
+            advice: skillAdvice[name] || '',
+            items: tpItems,
+            actions: [{ label: 'Practice in Train (Drills) →', onClick: () => switchMode('train') }]
+          });
+        });
+      });
+    }
+
+    // Root-Cause Habit tags computed from turningPoints & stats (clickable!)
     const habitEl = document.getElementById('swotHabitTags');
     if (habitEl) {
       const habits = [];
-      if ((parseFloat(rep.blundersPerGame) || 0) >= 0.8) habits.push({ tag: 'Tactical Oversight', desc: `${rep.blundersPerGame} blunders/game — run checks/captures scan before moving`, pct: Math.min(100, Math.round(parseFloat(rep.blundersPerGame) * 35)) });
-      if ((rep.blownLeads || 0) > 0) habits.push({ tag: 'Conversion Leak', desc: `${rep.blownLeads} game(s) blown from +2.0 or better`, pct: Math.min(100, rep.blownLeads * 25) });
-      if ((rep.earlyCastlePct || 100) < 60) habits.push({ tag: 'Uncastled King', desc: `Only castled early in ${rep.earlyCastlePct}% of games`, pct: Math.max(20, 100 - (rep.earlyCastlePct || 0)) });
-      if (endAcc < opAcc - 6) habits.push({ tag: 'Endgame Slip', desc: `Endgame (${endAcc}%) trails Opening (${opAcc}%)`, pct: Math.min(100, Math.max(20, (opAcc - endAcc) * 4)) });
-      if (!habits.length) habits.push({ tag: 'Clean Habits', desc: `Low blunder rate (${rep.blundersPerGame}/game) — focus on subtle positional plans`, pct: 25 });
-      habitEl.innerHTML = habits.map(h => `
-        <div class="space-y-0.5">
-          <div class="flex items-center justify-between text-[11px]"><strong>${h.tag}</strong><span class="font-mono text-[var(--muted-foreground)]">${h.pct}% impact</span></div>
+      if ((parseFloat(rep.blundersPerGame) || 0) >= 0.8) habits.push({ tag: 'Tactical Oversight', desc: `${rep.blundersPerGame} blunders/game — run a safety & tactics scan before moving`, pct: Math.min(100, Math.round(parseFloat(rep.blundersPerGame) * 35)), kind: 'Blunder' });
+      if ((rep.blownLeads || 0) > 0) habits.push({ tag: 'Conversion Leak', desc: `${rep.blownLeads} game(s) slipped away from +2.0 or better`, pct: Math.min(100, rep.blownLeads * 25), kind: 'Miss' });
+      if ((rep.earlyCastlePct || 100) < 60) habits.push({ tag: 'Uncastled King', desc: `Castled early in only ${rep.earlyCastlePct}% of games`, pct: Math.max(20, 100 - (rep.earlyCastlePct || 0)), kind: null });
+      if (endAcc < opAcc - 6) habits.push({ tag: 'Endgame Slip', desc: `Endgame (${endAcc}%) trails Opening (${opAcc}%)`, pct: Math.min(100, Math.max(20, (opAcc - endAcc) * 4)), kind: null });
+      if (!habits.length) habits.push({ tag: 'Clean Habits', desc: `Low blunder rate (${rep.blundersPerGame}/game) — focus on deeper positional plans`, pct: 25, kind: null });
+      habitEl.innerHTML = habits.map((h, i) => `
+        <button type="button" data-habit-idx="${i}" class="w-full text-left space-y-0.5 p-1.5 -mx-1.5 rounded-lg hover:bg-[var(--background)] border border-transparent hover:border-[var(--border)] transition cursor-pointer">
+          <div class="flex items-center justify-between text-[11px]"><strong>${h.tag}</strong><span class="font-mono text-[var(--muted-foreground)]">${h.pct}% impact →</span></div>
           <div class="w-full h-1.5 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]"><div class="h-full bg-amber-500/80" style="width:${h.pct}%"></div></div>
           <div class="text-[10px] text-[var(--muted-foreground)]">${h.desc}</div>
-        </div>`).join('');
+        </button>`).join('');
+      habitEl.querySelectorAll('button[data-habit-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const h = habits[parseInt(btn.dataset.habitIdx, 10)];
+          if (!h || typeof window.__openSwotDrilldown !== 'function') return;
+          const matchedTps = h.kind ? (rep.turningPoints || []).filter(tp => tp.kind === h.kind) : (rep.turningPoints || []);
+          window.__openSwotDrilldown({
+            kicker: 'Root-Cause Habit',
+            title: `${h.tag} (${h.pct}% impact)`,
+            advice: `${h.desc}. Tap any moment below to see the exact board position, or practice them interactively in <strong>Train (Drills)</strong>.`,
+            items: matchedTps.slice(0, 6).map(tp => ({
+              title: `${tp.moveLabel} vs ${tp.opponent}`,
+              badge: `${tp.kind} −${(tp.loss / 100).toFixed(1)}`,
+              badgeCls: 'text-rose-400',
+              sub: tp.note || 'Tap to open in Analyze Game',
+              onClick: () => {
+                document.getElementById('anPgnInput').value = tp.rawPgn;
+                switchMode('analyze');
+                runSingleGameReview(tp.parsed, 12);
+              }
+            })),
+            actions: [{ label: 'Fix This Habit in Train (Drills) →', onClick: () => switchMode('train') }]
+          });
+        });
+      });
     }
 
-    // Auto-save top turning points into Train (Drills) Mistake Bank
+    // Auto-save top turning points into Train (Drills) Mistake Bank with concrete human ideas
     if (Array.isArray(rep.turningPoints)) {
       rep.turningPoints.slice(0, 8).forEach(tp => {
         if (!tp.parsed || !tp.moveLabel) return;
@@ -7474,14 +7862,20 @@
           const mv = tp.parsed.moves[mvIdx];
           const betterMatch = String(tp.note || '').match(/Better was\s+(\S+)/);
           if (betterMatch) {
+            const bestSanStr = betterMatch[1];
+            const legalB = generateLegalMoves(mv.stateBefore);
+            const bestMvObj = legalB.find(lm => moveToSAN(mv.stateBefore, lm, legalB).replace(/[+#!?]/g, '') === bestSanStr.replace(/[+#!?]/g, ''));
+            const ideaText = bestMvObj
+              ? explainWhyBestMove(mv.stateBefore, bestMvObj, bestSanStr, []).replace(/<[^>]+>/g, '')
+              : `Playing ${bestSanStr} keeps your pieces safer and avoids the tactical swing.`;
             saveMistakeToBank({
               fen: stateToFEN(mv.stateBefore),
               sanPlayed: mv.san,
-              bestSan: betterMatch[1],
+              bestSan: bestSanStr,
               tag: tp.kind === 'Miss' ? 'Missed Tactic' : (tp.kind === 'Blunder' ? 'Tactical Oversight' : 'Positional Drift'),
               source: `vs ${tp.opponent}`,
               loss: tp.loss,
-              why: `From your game vs ${tp.opponent}: ${betterMatch[1]} avoided losing ${(tp.loss / 100).toFixed(1)} pawns.`
+              why: ideaText
             });
           }
         }
