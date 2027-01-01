@@ -955,9 +955,12 @@
 
         <!-- Practical Improvement Plan & Weekly Roadmap -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-3">
-          <div>
-            <h4 class="text-sm font-bold tracking-tight">Practical Plan to Improve Your Strength</h4>
-            <p class="text-xs text-[var(--muted-foreground)]">Personalized step-by-step roadmap built directly from your game statistics</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold tracking-tight">Practical Plan to Improve Your Strength</h4>
+              <p class="text-xs text-[var(--muted-foreground)]">Personalized step-by-step roadmap built directly from your game statistics</p>
+            </div>
+            <button id="swotStartPlanTrainBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm shrink-0">Start Training This Plan →</button>
           </div>
           <div id="swotPlanSteps" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"></div>
           <div id="swotDailyRoutine" class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-3 text-xs space-y-1.5"></div>
@@ -998,9 +1001,10 @@
             <button id="trainBackBtn" type="button" title="Back to previous tab" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">← Back</button>
             <button id="trainExitBtn" type="button" title="Exit to Play Coach" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] text-rose-400 cursor-pointer shrink-0">Exit</button>
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             <button id="trainModeRetryBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Retry Mistakes</button>
             <button id="trainModePreventBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Blunder Preventer</button>
+            <button id="trainModePlanBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">SWOT Plan</button>
           </div>
         </div>
         <div>
@@ -1028,7 +1032,10 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+      <!-- Interactive SWOT Practical Training Plan Panel -->
+      <div id="trainPlanPanel" class="hidden space-y-3"></div>
+
+      <div id="trainDrillGrid" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
         <!-- Drill Board -->
         <div class="flex flex-col items-center w-full">
           <div class="board-container space-y-2.5 w-full">
@@ -6735,13 +6742,14 @@
         card.addEventListener('click', () => {
           document.getElementById('anPgnInput').value = tp.rawPgn;
           switchMode('analyze');
-          runSingleGameReview(tp.parsed, 2);
+          runSingleGameReview(tp.parsed, 12);
         });
         tpEl.appendChild(card);
       });
     }
 
-    // Practical Improvement Plan
+    // Practical Improvement Plan (also synced to Train -> SWOT Plan)
+    if (typeof saveSwotTrainingPlan === 'function') saveSwotTrainingPlan(rep);
     document.getElementById('swotPlanSteps').innerHTML = rep.planSteps.map(s =>
       `<div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-3 space-y-1.5">
         <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">${s.phase}</div>
@@ -7589,7 +7597,202 @@
     renderTrainStatsAndList();
   }
 
-  function renderTrainView() { loadCurrentDrill(); }
+  const SWOT_PLAN_KEY = 'chessCoach_swotPlan_v1';
+
+  function loadSwotTrainingPlan() {
+    try { return JSON.parse(localStorage.getItem(SWOT_PLAN_KEY) || 'null'); } catch (_) { return null; }
+  }
+
+  function saveSwotTrainingPlan(rep) {
+    if (!rep || !Array.isArray(rep.planSteps)) return;
+    const prev = loadSwotTrainingPlan();
+    const samePlayer = prev && prev.player === rep.player;
+    const planObj = {
+      player: rep.player || 'Player',
+      totalGames: rep.totalGames || 0,
+      avgAcc: rep.avgAcc || 0,
+      blundersPerGame: rep.blundersPerGame || '0.0',
+      generatedAt: Date.now(),
+      planSteps: rep.planSteps.map(s => ({
+        phase: s.phase,
+        title: s.title,
+        items: (s.items || []).map(i => String(i || '').replace(/<[^>]+>/g, ''))
+      })),
+      dailyRoutine: (rep.dailyRoutine || []).map(r => String(r || '').replace(/<[^>]+>/g, '')),
+      checked: samePlayer && prev.checked ? prev.checked : {}
+    };
+    try { localStorage.setItem(SWOT_PLAN_KEY, JSON.stringify(planObj)); } catch (_) {}
+  }
+
+  function getPlanActionMeta(text) {
+    const low = String(text || '').toLowerCase();
+    if (low.includes('blunder') || low.includes('hang') || low.includes('safety') || low.includes('check')) {
+      return { label: 'Blunder Preventer →', action: () => setTrainMode('prevent') };
+    }
+    if (low.includes('tactic') || low.includes('puzzle') || low.includes('mistake') || low.includes('miss') || low.includes('drill')) {
+      return { label: 'Retry Mistakes →', action: () => setTrainMode('retry') };
+    }
+    if (low.includes('review') || low.includes('analyz') || low.includes('opening') || low.includes('repertoire')) {
+      return { label: 'Open Analyze →', action: () => switchMode('analyze') };
+    }
+    return { label: 'Play Coach →', action: () => switchMode('play') };
+  }
+
+  function renderTrainPlanPanel() {
+    const panel = document.getElementById('trainPlanPanel');
+    if (!panel) return;
+    const plan = loadSwotTrainingPlan();
+    if (!plan || !Array.isArray(plan.planSteps) || !plan.planSteps.length) {
+      panel.innerHTML = `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm text-center space-y-2.5">
+          <div class="text-sm font-bold">No SWOT Training Plan Saved Yet</div>
+          <p class="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">Generate a SWOT Report for your Chess.com or Lichess username (or try the Demo Report), and your exact 3-phase improvement roadmap &amp; daily routine will appear right here as an interactive training checklist.</p>
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
+            <button id="trainGoSwotBtn" type="button" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Go to SWOT Report →</button>
+            <button id="trainFallbackRetryBtn" type="button" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Practice Drills Now</button>
+          </div>
+        </div>`;
+      const goSwot = document.getElementById('trainGoSwotBtn');
+      if (goSwot) goSwot.addEventListener('click', () => switchMode('swot'));
+      const fbRetry = document.getElementById('trainFallbackRetryBtn');
+      if (fbRetry) fbRetry.addEventListener('click', () => setTrainMode('retry'));
+      return;
+    }
+
+    const checked = plan.checked || {};
+    const stepKeys = [];
+    plan.planSteps.forEach((s, pi) => (s.items || []).forEach((_, ii) => stepKeys.push(`p${pi}-i${ii}`)));
+    (plan.dailyRoutine || []).forEach((_, ri) => stepKeys.push(`r${ri}`));
+    const doneCount = stepKeys.filter(k => !!checked[k]).length;
+    const pct = stepKeys.length ? Math.round((doneCount / stepKeys.length) * 100) : 0;
+
+    panel.innerHTML = `
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold tracking-tight">SWOT Training Plan — ${escapeCoachHtml(plan.player)}</h3>
+            <p class="text-[11px] text-[var(--muted-foreground)]">Built from ${plan.totalGames} games · ${plan.avgAcc}% avg acc · ${plan.blundersPerGame} blunders/game</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="trainPlanGoSwotBtn" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">View SWOT</button>
+            <button id="trainPlanResetBtn" type="button" class="text-[11px] text-rose-400 hover:underline cursor-pointer">Reset Checks</button>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-semibold">Plan Progress</span>
+            <span class="font-mono font-bold text-emerald-400">${doneCount} / ${stepKeys.length} done (${pct}%)</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+            <div class="h-full bg-emerald-500 transition-all duration-300" style="width:${pct}%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        ${plan.planSteps.map((s, pi) => {
+          const phaseAction = getPlanActionMeta(`${s.title} ${(s.items || []).join(' ')}`);
+          return `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 shadow-sm flex flex-col justify-between gap-2.5">
+            <div class="space-y-2">
+              <div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">${escapeCoachHtml(s.phase)}</div>
+                <div class="font-bold text-xs">${escapeCoachHtml(s.title)}</div>
+              </div>
+              <div class="space-y-1.5 text-[11px]">
+                ${(s.items || []).map((item, ii) => {
+                  const key = `p${pi}-i${ii}`;
+                  const isDone = !!checked[key];
+                  return `<label class="flex items-start gap-2 cursor-pointer rounded-lg p-1.5 -mx-1 hover:bg-[var(--background)] transition">
+                    <input type="checkbox" data-plan-key="${key}" ${isDone ? 'checked' : ''} class="mt-0.5 accent-emerald-500 cursor-pointer shrink-0" />
+                    <span class="${isDone ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'} leading-snug">${escapeCoachHtml(item)}</span>
+                  </label>`;
+                }).join('')}
+              </div>
+            </div>
+            <button type="button" data-phase-launch="${pi}" class="w-full text-[11px] font-semibold py-1.5 rounded-lg bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/35 hover:bg-[var(--primary)]/25 cursor-pointer">${phaseAction.label}</button>
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Daily Training Routine (30–40 min)</h4>
+          <span class="text-[10px] text-[var(--muted-foreground)]">Check off each task as you finish it</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          ${(plan.dailyRoutine || []).map((r, ri) => {
+            const key = `r${ri}`;
+            const isDone = !!checked[key];
+            const act = getPlanActionMeta(r);
+            return `<div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2.5 flex items-start justify-between gap-2">
+              <label class="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                <input type="checkbox" data-plan-key="${key}" ${isDone ? 'checked' : ''} class="mt-0.5 accent-emerald-500 cursor-pointer shrink-0" />
+                <span class="${isDone ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'} leading-snug text-[11px]">${escapeCoachHtml(r)}</span>
+              </label>
+              <button type="button" data-routine-launch="${ri}" class="text-[10px] font-semibold px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer shrink-0">${act.label.replace(' →', '')}</button>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+
+    panel.querySelectorAll('input[data-plan-key]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const cur = loadSwotTrainingPlan();
+        if (!cur) return;
+        cur.checked = cur.checked || {};
+        cur.checked[cb.dataset.planKey] = cb.checked;
+        try { localStorage.setItem(SWOT_PLAN_KEY, JSON.stringify(cur)); } catch (_) {}
+        renderTrainPlanPanel();
+      });
+    });
+    panel.querySelectorAll('button[data-phase-launch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const s = plan.planSteps[parseInt(btn.dataset.phaseLaunch, 10)];
+        if (s) getPlanActionMeta(`${s.title} ${(s.items || []).join(' ')}`).action();
+      });
+    });
+    panel.querySelectorAll('button[data-routine-launch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const r = plan.dailyRoutine[parseInt(btn.dataset.routineLaunch, 10)];
+        if (r) getPlanActionMeta(r).action();
+      });
+    });
+    const goSwot = document.getElementById('trainPlanGoSwotBtn');
+    if (goSwot) goSwot.addEventListener('click', () => switchMode('swot'));
+    const resetBtn = document.getElementById('trainPlanResetBtn');
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      const cur = loadSwotTrainingPlan();
+      if (!cur) return;
+      cur.checked = {};
+      try { localStorage.setItem(SWOT_PLAN_KEY, JSON.stringify(cur)); } catch (_) {}
+      renderTrainPlanPanel();
+    });
+  }
+
+  function setTrainMode(mode) {
+    trainMode = mode;
+    const actCls = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+    const idleCls = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+    const bRetry = document.getElementById('trainModeRetryBtn');
+    const bPrev = document.getElementById('trainModePreventBtn');
+    const bPlan = document.getElementById('trainModePlanBtn');
+    if (bRetry) bRetry.className = mode === 'retry' ? actCls : idleCls;
+    if (bPrev) bPrev.className = mode === 'prevent' ? actCls : idleCls;
+    if (bPlan) bPlan.className = mode === 'plan' ? actCls : idleCls;
+
+    const drillGrid = document.getElementById('trainDrillGrid');
+    const planPanel = document.getElementById('trainPlanPanel');
+    if (drillGrid) drillGrid.classList.toggle('hidden', mode === 'plan');
+    if (planPanel) planPanel.classList.toggle('hidden', mode !== 'plan');
+
+    if (mode === 'plan') renderTrainPlanPanel();
+    else loadCurrentDrill();
+  }
+
+  function renderTrainView() {
+    if (trainMode === 'plan') renderTrainPlanPanel();
+    else loadCurrentDrill();
+  }
 
   const trainBackBtn = document.getElementById('trainBackBtn');
   if (trainBackBtn) trainBackBtn.addEventListener('click', () => switchMode(lastModeBeforeTrain || 'play'));
@@ -7603,17 +7806,15 @@
     renderTrainBoardInteractive(trainLastArrows, trainLastMove);
   });
 
-  document.getElementById('trainModeRetryBtn').addEventListener('click', () => {
-    trainMode = 'retry';
-    document.getElementById('trainModeRetryBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
-    document.getElementById('trainModePreventBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
-    loadCurrentDrill();
-  });
-  document.getElementById('trainModePreventBtn').addEventListener('click', () => {
-    trainMode = 'prevent';
-    document.getElementById('trainModePreventBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
-    document.getElementById('trainModeRetryBtn').className = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
-    loadCurrentDrill();
+  document.getElementById('trainModeRetryBtn').addEventListener('click', () => setTrainMode('retry'));
+  document.getElementById('trainModePreventBtn').addEventListener('click', () => setTrainMode('prevent'));
+  const trainModePlanBtn = document.getElementById('trainModePlanBtn');
+  if (trainModePlanBtn) trainModePlanBtn.addEventListener('click', () => setTrainMode('plan'));
+  const swotStartPlanBtn = document.getElementById('swotStartPlanTrainBtn');
+  if (swotStartPlanBtn) swotStartPlanBtn.addEventListener('click', () => {
+    if (lastSwotReport) saveSwotTrainingPlan(lastSwotReport);
+    switchMode('train');
+    setTrainMode('plan');
   });
   document.getElementById('trainNextBtn').addEventListener('click', () => { trainIdx++; loadCurrentDrill(); });
   document.getElementById('trainHintBtn').addEventListener('click', () => {
