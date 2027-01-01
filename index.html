@@ -752,13 +752,20 @@
           <button id="swotDemoBtn" class="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-85 cursor-pointer">Load Demo Report (20 Games)</button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-[125px_1fr_110px_auto] gap-2 items-center">
+        <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr_92px_138px_auto] gap-2 items-center">
           <select id="swotPlatform" aria-label="Platform" class="text-xs font-medium px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
             <option value="chesscom">Chess.com</option>
             <option value="lichess">Lichess</option>
           </select>
           <input id="swotUsername" type="text" placeholder="Enter player username (e.g. MagnusCarlsen, GothamChess)" class="text-xs px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
-          <input id="swotCount" type="number" inputmode="numeric" min="1" max="100" value="20" aria-label="Number of recent games (1 to 100)" title="Exact number of recent games to analyze (1–100)" placeholder="1–100 games" class="text-xs font-mono px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+          <input id="swotCount" type="number" inputmode="numeric" min="1" max="100" value="20" aria-label="Number of recent games (1 to 100)" title="Exact number of recent games to analyze (1–100)" placeholder="1–100" class="text-xs font-mono px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+          <select id="swotDepthSelect" aria-label="SWOT analysis depth" title="Engine search depth per move" class="text-xs font-medium px-2 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
+            <option value="6">Depth 6 (Ultra Fast)</option>
+            <option value="8" selected>Depth 8 (Fast)</option>
+            <option value="10">Depth 10 (Balanced)</option>
+            <option value="12">Depth 12 (Strong)</option>
+            <option value="14">Depth 14 (Deep)</option>
+          </select>
           <button id="swotRunBtn" class="text-xs font-semibold px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm whitespace-nowrap">Generate SWOT</button>
         </div>
 
@@ -903,17 +910,20 @@
           </div>
         </div>
 
-        <!-- 6-Skill Radar + Root-Cause Mistake Habits (Aimchess-inspired) -->
+        <!-- Multi-Skill Radar + Root-Cause Mistake Habits (Aimchess-inspired) -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">6-Skill Performance Radar</h4>
-              <span class="text-[10px] text-[var(--muted-foreground)]">Tap any skill below</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 id="swotRadarTitle" class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">8-Skill Performance Radar</h4>
+              <div class="inline-flex rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5 gap-0.5 text-[10px]">
+                <button id="swotRadarToggle6" type="button" class="px-1.5 py-0.5 rounded font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">6 Core</button>
+                <button id="swotRadarToggle8" type="button" class="px-1.5 py-0.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">8 Full</button>
+              </div>
             </div>
             <div class="flex items-center justify-center">
-              <svg id="swotSkillRadar" viewBox="0 0 320 236" class="w-full max-w-[290px] h-[205px]" aria-label="6-Skill Radar Chart"></svg>
+              <svg id="swotSkillRadar" viewBox="0 0 360 272" class="w-full max-w-[330px] h-[235px]" aria-label="Multi-Skill Radar Chart"></svg>
             </div>
-            <div id="swotSkillChips" class="grid grid-cols-3 gap-1 text-[10px]"></div>
+            <div id="swotSkillChips" class="grid grid-cols-2 sm:grid-cols-4 gap-1 text-[10px]"></div>
           </div>
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2.5 flex flex-col justify-between">
             <div class="space-y-2">
@@ -925,6 +935,29 @@
             </div>
             <button id="swotJumpTrainBtn" type="button" class="w-full text-xs font-semibold py-2 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/35 hover:bg-amber-500/25 cursor-pointer">Practice These Mistakes in Train (Drills) →</button>
           </div>
+        </div>
+
+        <!-- Form & Accuracy Trend + White vs Black Split + Error Timing -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2 md:col-span-2">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Accuracy &amp; Form Trend</h4>
+              <span class="text-[10px] text-[var(--muted-foreground)]">Tap any dot to open that game</span>
+            </div>
+            <svg id="swotTrendChart" viewBox="0 0 460 132" class="w-full h-[132px] rounded bg-[var(--background)] border border-[var(--border)]" aria-label="Game accuracy trend chart"></svg>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">White vs Black Split</h4>
+            <div id="swotColorSplit" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Error Timing &amp; Pattern Breakdown</h4>
+            <span class="text-[10px] text-[var(--muted-foreground)]">Where your games swing</span>
+          </div>
+          <div id="swotErrorPatterns" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
         </div>
 
         <!-- Best & Toughest Game Highlights -->
@@ -6794,7 +6827,9 @@
     });
   }
 
-  function runSwotAnalysis(games, targetPlayer, sourceLabel) {
+  function runSwotAnalysis(games, targetPlayer, sourceLabel, swotDepth = 8) {
+    const safeDepth = Math.max(6, Math.min(14, parseInt(swotDepth, 10) || 8));
+    const swotMovetime = safeDepth >= 14 ? 950 : safeDepth >= 12 ? 620 : safeDepth >= 10 ? 400 : safeDepth >= 8 ? 260 : 170;
     const statusEl = document.getElementById('swotStatus');
     const progWrap = document.getElementById('swotProgressWrap');
     const progBar = document.getElementById('swotProgressBar');
@@ -7063,7 +7098,7 @@
 
         if (sfAvailable) {
           try {
-            const bSf = await sfAnalyze(mv.stateBefore, { depth: 8, multiPv: 1, movetime: 260, depthCap: true });
+            const bSf = await sfAnalyze(mv.stateBefore, { depth: safeDepth, multiPv: 1, movetime: swotMovetime, depthCap: true });
             const playedKey = `${sqToName(mv.move.fr, mv.move.fc)}${sqToName(mv.move.tr, mv.move.tc)}${(mv.move.promo || '').toLowerCase()}`;
             beforeCp = (bSf.noScore ? 0 : bSf.evalWhite) * sign;
             bestMoveForNote = uciToMoveObj(mv.stateBefore, bSf.bestMove);
@@ -7073,7 +7108,7 @@
             } else if (generateLegalMoves(mv.stateAfter).length === 0) {
               afterCp = (isInCheck(mv.stateAfter.board, mv.stateAfter.turn) ? (mv.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0) * sign;
             } else {
-              const aSf = await sfAnalyze(mv.stateAfter, { depth: 8, multiPv: 1, movetime: 240, depthCap: true });
+              const aSf = await sfAnalyze(mv.stateAfter, { depth: safeDepth, multiPv: 1, movetime: Math.round(swotMovetime * 0.9), depthCap: true });
               afterCp = (aSf.noScore ? bSf.evalWhite : aSf.evalWhite) * sign;
             }
           } catch (_) {
@@ -7170,15 +7205,19 @@
   }
 
   // SWOT UI Listeners
+  const getSelectedSwotDepth = () => parseInt(document.getElementById('swotDepthSelect')?.value || '8', 10) || 8;
+
   document.getElementById('swotDemoBtn').addEventListener('click', () => {
+    const d = getSelectedSwotDepth();
     const demoGames = buildDemoGames20('DemoPlayer');
-    showInlineStatus(document.getElementById('swotStatus'), 'Running SWOT analysis on <strong>20 Sample Demo Games</strong> (clearly labeled demo dataset).', 'info');
-    runSwotAnalysis(demoGames, 'DemoPlayer', 'Sample Demo Data');
+    showInlineStatus(document.getElementById('swotStatus'), `Running SWOT analysis (Depth ${d}) on <strong>20 Sample Demo Games</strong> (clearly labeled demo dataset).`, 'info');
+    runSwotAnalysis(demoGames, 'DemoPlayer', `Sample Demo · D${d}`, d);
   });
 
   document.getElementById('swotRunBtn').addEventListener('click', async () => {
     const plat = document.getElementById('swotPlatform').value;
     const user = document.getElementById('swotUsername').value.trim();
+    const d = getSelectedSwotDepth();
     const countEl = document.getElementById('swotCount');
     const limit = Math.max(1, Math.min(100, parseInt(countEl ? countEl.value : '20', 10) || 20));
     if (countEl) countEl.value = String(limit);
@@ -7190,8 +7229,8 @@
     showInlineStatus(statusEl, `Fetching up to ${limit} recent games for <strong>${user}</strong> from ${plat === 'lichess' ? 'Lichess' : 'Chess.com'}…`, 'info');
     try {
       const games = await fetchGamesByUsername(plat, user, limit);
-      showInlineStatus(statusEl, `Fetched <strong>${games.length}</strong> games! Running SWOT engine analysis…`, 'ok');
-      runSwotAnalysis(games, user, plat === 'lichess' ? 'Lichess API' : 'Chess.com API');
+      showInlineStatus(statusEl, `Fetched <strong>${games.length}</strong> games! Running SWOT engine analysis at Depth ${d}…`, 'ok');
+      runSwotAnalysis(games, user, `${plat === 'lichess' ? 'Lichess' : 'Chess.com'} · D${d}`, d);
     } catch (err) {
       showInlineStatus(statusEl, `Could not reach ${plat === 'lichess' ? 'Lichess' : 'Chess.com'} API (${err.message}). If this preview sandbox blocks external network requests, open <strong>"Or paste multi-game PGN export"</strong> below or click <strong>Load Demo Report</strong>.`, 'error');
     }
@@ -7200,13 +7239,14 @@
   document.getElementById('swotRunPgnBtn').addEventListener('click', () => {
     const text = document.getElementById('swotMultiPgn').value.trim();
     const focus = document.getElementById('swotPgnPlayer').value.trim();
+    const d = getSelectedSwotDepth();
     const statusEl = document.getElementById('swotStatus');
     const games = parseMultiPGN(text);
     if (games.length === 0) {
       showInlineStatus(statusEl, 'No valid PGN games detected. Make sure each game starts with [Event "..."] or 1. move.', 'error');
       return;
     }
-    runSwotAnalysis(games.slice(0, 50), focus, 'Pasted Multi-PGN');
+    runSwotAnalysis(games.slice(0, 100), focus, `Pasted PGN · D${d}`, d);
   });
 
   document.getElementById('swotCopyBtn').addEventListener('click', async (e) => {
@@ -7927,30 +7967,35 @@
   if (cA) cA.addEventListener('click', () => setAnCmpMode('after'));
 
   // --- 6-Skill Radar SVG Renderer ---
-  function renderSkillRadarSvg(scores) {
+  let swotRadarMode = 8; // 6 or 8
+
+  function renderSkillRadarSvg(scores, labelsOverride = null) {
     const svg = document.getElementById('swotSkillRadar');
     if (!svg) return;
-    svg.setAttribute('viewBox', '0 0 320 236');
-    const cx = 160, cy = 118, R = 70;
-    const labels = ['Opening', 'Tactics', 'Defense', 'Conversion', 'Endgame', 'Time Mgmt'];
+    const labels = labelsOverride || Object.keys(scores);
+    const n = labels.length;
+    svg.setAttribute('viewBox', n >= 8 ? '0 0 360 272' : '0 0 320 236');
+    const cx = n >= 8 ? 180 : 160;
+    const cy = n >= 8 ? 136 : 118;
+    const R = n >= 8 ? 78 : 70;
     const vals = labels.map(l => Math.max(10, Math.min(100, Math.round(scores[l] ?? 50))));
     const pt = (i, frac) => {
-      const ang = (-Math.PI / 2) + (i * 2 * Math.PI / 6);
+      const ang = (-Math.PI / 2) + (i * 2 * Math.PI / n);
       return [cx + Math.cos(ang) * R * frac, cy + Math.sin(ang) * R * frac];
     };
     const grids = [0.33, 0.66, 1].map(f => {
-      const pts = labels.map((_, i) => pt(i, f).map(n => n.toFixed(1)).join(',')).join(' ');
+      const pts = labels.map((_, i) => pt(i, f).map(num => num.toFixed(1)).join(',')).join(' ');
       return `<polygon points="${pts}" fill="none" stroke="var(--border)" stroke-width="1"/>`;
     }).join('');
     const axes = labels.map((l, i) => {
       const [x, y] = pt(i, 1);
-      const [lx, ly] = pt(i, 1.32);
+      const [lx, ly] = pt(i, n >= 8 ? 1.36 : 1.32);
       const [dx, dy] = pt(i, vals[i] / 100);
       return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>
         <circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="3.2" fill="var(--primary)"/>
-        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="var(--muted-foreground)" font-size="10.5" font-weight="600">${l} ${vals[i]}</text>`;
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="var(--muted-foreground)" font-size="${n >= 8 ? '9.8' : '10.5'}" font-weight="600">${l} ${vals[i]}</text>`;
     }).join('');
-    const dataPts = vals.map((v, i) => pt(i, v / 100).map(n => n.toFixed(1)).join(',')).join(' ');
+    const dataPts = vals.map((v, i) => pt(i, v / 100).map(num => num.toFixed(1)).join(',')).join(' ');
     svg.innerHTML = `${grids}<polygon points="${dataPts}" fill="var(--primary)" fill-opacity="0.28" stroke="var(--primary)" stroke-width="2"/>${axes}`;
   }
 
@@ -7958,56 +8003,213 @@
     if (!rep) return;
     const avgAcc = rep.avgAcc || 65;
     const blunderPen = Math.min(45, (parseFloat(rep.blundersPerGame) || 0) * 14);
+    const missPen = Math.min(35, (parseFloat(rep.missesPerGame) || 0) * 14);
     const convScore = Math.max(25, Math.min(98, 92 - (rep.blownLeads || 0) * 12));
     const opAcc = (rep.phases && rep.phases[0] && rep.phases[0].acc) || avgAcc;
+    const midAcc = (rep.phases && rep.phases[1] && rep.phases[1].acc) || avgAcc;
     const endAcc = (rep.phases && rep.phases[2] && rep.phases[2].acc) || avgAcc;
-    const skillScores = {
+    const kingSafetyScore = Math.max(25, Math.min(98, (rep.earlyCastlePct || 60) * 0.75 + avgAcc * 0.25));
+    const calcScore = Math.max(20, Math.min(98, avgAcc - missPen * 0.6 - blunderPen * 0.35 + 10));
+    const positionalScore = Math.max(20, Math.min(98, midAcc * 0.6 + avgAcc * 0.4));
+
+    const allSkills8 = {
       'Opening': opAcc,
       'Tactics': Math.max(20, Math.min(98, avgAcc - blunderPen * 0.5 + 8)),
       'Defense': Math.max(20, Math.min(98, 92 - blunderPen)),
+      'Calculation': calcScore,
+      'Positional': positionalScore,
       'Conversion': convScore,
       'Endgame': endAcc,
-      'Time Mgmt': Math.max(30, Math.min(95, (rep.earlyCastlePct || 60) * 0.4 + avgAcc * 0.6))
+      'King Safety': kingSafetyScore
     };
-    renderSkillRadarSvg(skillScores);
+    const coreSkills6 = {
+      'Opening': allSkills8['Opening'],
+      'Tactics': allSkills8['Tactics'],
+      'Defense': allSkills8['Defense'],
+      'Conversion': allSkills8['Conversion'],
+      'Endgame': allSkills8['Endgame'],
+      'King Safety': allSkills8['King Safety']
+    };
 
-    const skillChipsEl = document.getElementById('swotSkillChips');
-    if (skillChipsEl) {
-      const skillAdvice = {
-        'Opening': 'Focus on fighting for the center, developing minor pieces quickly, and castling before launching flank attacks.',
-        'Tactics': 'Pause for 3 seconds on every move and scan Checks → Captures → Threats for both sides.',
-        'Defense': 'Before committing to your own plan, ask "What is my opponent threatening right now?" and verify hanging pieces.',
-        'Conversion': 'When you are clearly ahead (+2.0 or more), avoid risky sacrifices — trade down calmly and neutralize counterplay.',
-        'Endgame': 'Activate your king immediately, push passed pawns, and keep rooks active behind pawns.',
-        'Time Mgmt': 'Keep a steady rhythm: move quickly in familiar openings and save extra seconds for sharp middlegame moments.'
-      };
-      const openDd = (cfg) => { if (typeof window.__openSwotDrilldown === 'function') window.__openSwotDrilldown(cfg); };
-      skillChipsEl.innerHTML = Object.keys(skillScores).map(name => {
-        const val = Math.round(skillScores[name]);
-        const cls = val >= 78 ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : val >= 62 ? 'text-amber-400 border-amber-500/30 bg-amber-500/10' : 'text-rose-400 border-rose-500/30 bg-rose-500/10';
-        return `<button type="button" data-skill-chip="${name}" class="px-1.5 py-1 rounded border text-center font-semibold cursor-pointer hover:opacity-85 ${cls}">${name} <span class="font-mono">${val}</span></button>`;
+    const drawRadar = () => {
+      const activeMap = swotRadarMode === 6 ? coreSkills6 : allSkills8;
+      const tEl = document.getElementById('swotRadarTitle');
+      if (tEl) tEl.textContent = swotRadarMode === 6 ? '6-Skill Performance Radar' : '8-Skill Performance Radar';
+      const b6 = document.getElementById('swotRadarToggle6');
+      const b8 = document.getElementById('swotRadarToggle8');
+      const onCls = 'px-1.5 py-0.5 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+      const offCls = 'px-1.5 py-0.5 rounded font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+      if (b6) b6.className = swotRadarMode === 6 ? onCls : offCls;
+      if (b8) b8.className = swotRadarMode === 8 ? onCls : offCls;
+
+      renderSkillRadarSvg(activeMap, Object.keys(activeMap));
+
+      const skillChipsEl = document.getElementById('swotSkillChips');
+      if (skillChipsEl) {
+        const skillAdvice = {
+          'Opening': 'Fight for the center, develop minor pieces quickly, and castle before launching flank attacks.',
+          'Tactics': 'Pause for 3 seconds on every move and scan Checks → Captures → Threats for both sides.',
+          'Defense': 'Before committing to your own plan, ask "What is my opponent threatening right now?" and verify hanging pieces.',
+          'Calculation': 'Before playing a forcing line, visualize one move deeper — check your opponent\'s strongest reply first.',
+          'Positional': 'Improve your least active piece, contest open files, and avoid creating permanent pawn weaknesses.',
+          'Conversion': 'When clearly ahead (+2.0 or more), avoid risky sacrifices — trade down calmly and kill counterplay.',
+          'Endgame': 'Activate your king immediately, push passed pawns, and keep rooks active behind pawns.',
+          'King Safety': 'Castle within your first 10–12 moves and avoid opening pawns right in front of your castled king.'
+        };
+        const openDd = (cfg) => { if (typeof window.__openSwotDrilldown === 'function') window.__openSwotDrilldown(cfg); };
+        skillChipsEl.className = swotRadarMode === 6 ? 'grid grid-cols-3 gap-1 text-[10px]' : 'grid grid-cols-2 sm:grid-cols-4 gap-1 text-[10px]';
+        skillChipsEl.innerHTML = Object.keys(activeMap).map(name => {
+          const val = Math.round(activeMap[name]);
+          const cls = val >= 78 ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : val >= 62 ? 'text-amber-400 border-amber-500/30 bg-amber-500/10' : 'text-rose-400 border-rose-500/30 bg-rose-500/10';
+          return `<button type="button" data-skill-chip="${name}" class="px-1.5 py-1 rounded border text-center font-semibold cursor-pointer hover:opacity-85 ${cls}">${name} <span class="font-mono">${val}</span></button>`;
+        }).join('');
+        skillChipsEl.querySelectorAll('button[data-skill-chip]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const name = btn.dataset.skillChip;
+            const val = Math.round(activeMap[name]);
+            const tpItems = (rep.turningPoints || []).slice(0, 6).map(tp => ({
+              title: `${tp.moveLabel} vs ${tp.opponent}`,
+              badge: `${tp.kind} −${(tp.loss / 100).toFixed(1)}`,
+              badgeCls: 'text-rose-400',
+              sub: tp.note || 'Tap to review in Analyze Game',
+              onClick: () => {
+                document.getElementById('anPgnInput').value = tp.rawPgn;
+                switchMode('analyze');
+                runSingleGameReview(tp.parsed, 12);
+              }
+            }));
+            openDd({
+              kicker: `${swotRadarMode}-Skill Breakdown`,
+              title: `${name}: ${val}/100 (${val >= 78 ? 'Strong' : val >= 62 ? 'Solid' : 'Needs Work'})`,
+              advice: skillAdvice[name] || '',
+              items: tpItems,
+              actions: [{ label: 'Practice in Train (Drills) →', onClick: () => switchMode('train') }]
+            });
+          });
+        });
+      }
+    };
+
+    const btn6 = document.getElementById('swotRadarToggle6');
+    const btn8 = document.getElementById('swotRadarToggle8');
+    if (btn6 && !btn6._wired) { btn6._wired = true; btn6.addEventListener('click', () => { swotRadarMode = 6; if (lastSwotReport) renderSwotRadarAndHabits(lastSwotReport); }); }
+    if (btn8 && !btn8._wired) { btn8._wired = true; btn8.addEventListener('click', () => { swotRadarMode = 8; if (lastSwotReport) renderSwotRadarAndHabits(lastSwotReport); }); }
+    drawRadar();
+
+    // --- Accuracy & Form Trend Chart (interactive dots!) ---
+    const trendSvg = document.getElementById('swotTrendChart');
+    if (trendSvg && Array.isArray(rep.gameRows) && rep.gameRows.length) {
+      const rows = rep.gameRows.slice().reverse(); // oldest -> newest
+      const W = 460, H = 132, padL = 28, padR = 14, padT = 16, padB = 22;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const xAt = (i) => rows.length === 1 ? padL + plotW / 2 : padL + (i / (rows.length - 1)) * plotW;
+      const yAt = (acc) => padT + (1 - Math.max(0, Math.min(100, acc)) / 100) * plotH;
+      const guideLines = [50, 75, 100].map(v => `<line x1="${padL}" y1="${yAt(v).toFixed(1)}" x2="${W - padR}" y2="${yAt(v).toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1"/><text x="${padL - 4}" y="${(yAt(v) + 3).toFixed(1)}" text-anchor="end" fill="var(--muted-foreground)" font-size="8.5">${v}</text>`).join('');
+      const polyPts = rows.map((r, i) => `${xAt(i).toFixed(1)},${yAt(r.acc).toFixed(1)}`).join(' ');
+      const dots = rows.map((r, i) => {
+        const col = r.outcome === 'W' ? '#10b981' : r.outcome === 'L' ? '#f43f5e' : '#94a3b8';
+        return `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(r.acc).toFixed(1)}" r="${rows.length > 35 ? 3 : 4.2}" fill="${col}" stroke="var(--card)" stroke-width="1" data-trend-idx="${i}" style="cursor:pointer"><title>Game #${i + 1} vs ${escapeCoachHtml(r.opponent)}: ${r.acc}% (${r.outcome})</title></circle>`;
       }).join('');
-      skillChipsEl.querySelectorAll('button[data-skill-chip]').forEach(btn => {
+      trendSvg.innerHTML = `${guideLines}<polyline points="${polyPts}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-opacity="0.85"/>${dots}<text x="${padL}" y="${H - 6}" fill="var(--muted-foreground)" font-size="8.5">Oldest</text><text x="${W - padR}" y="${H - 6}" text-anchor="end" fill="var(--muted-foreground)" font-size="8.5">Latest (${rows.length}g)</text>`;
+      trendSvg.querySelectorAll('circle[data-trend-idx]').forEach(dot => {
+        dot.addEventListener('click', () => {
+          const gr = rows[parseInt(dot.dataset.trendIdx, 10)];
+          if (!gr) return;
+          document.getElementById('anPgnInput').value = gr.rawPgn;
+          switchMode('analyze');
+          runSingleGameReview(gr.parsed, 12);
+        });
+      });
+    }
+
+    // --- White vs Black Head-to-Head Split (clickable!) ---
+    const splitEl = document.getElementById('swotColorSplit');
+    if (splitEl && Array.isArray(rep.gameRows)) {
+      const wRows = rep.gameRows.filter(g => g.color === 'w');
+      const bRows = rep.gameRows.filter(g => g.color === 'b');
+      const mkStat = (arr) => ({
+        n: arr.length,
+        winPct: arr.length ? Math.round((arr.filter(g => g.outcome === 'W').length / arr.length) * 100) : 0,
+        acc: arr.length ? Math.round(arr.reduce((s, g) => s + g.acc, 0) / arr.length) : 0,
+        blnd: arr.length ? (arr.reduce((s, g) => s + g.blunders, 0) / arr.length).toFixed(1) : '0.0'
+      });
+      const ws = mkStat(wRows), bs = mkStat(bRows);
+      splitEl.innerHTML = [
+        { k: 'w', label: 'As White', dot: '#fffdf8', st: ws, rows: wRows },
+        { k: 'b', label: 'As Black', dot: '#232220', st: bs, rows: bRows }
+      ].map(c => `<button type="button" data-split-col="${c.k}" class="w-full text-left rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] p-2.5 space-y-1 transition cursor-pointer">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-xs flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm border border-[var(--border)]" style="background:${c.dot}"></span>${c.label}</span>
+          <span class="font-mono text-xs font-bold ${c.st.winPct >= 50 ? 'text-emerald-400' : 'text-rose-400'}">${c.st.winPct}% win</span>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-[var(--muted-foreground)] font-mono">
+          <span>${c.st.n}g · ${c.st.acc}% acc</span>
+          <span>${c.st.blnd} ??/g</span>
+        </div>
+      </button>`).join('');
+      splitEl.querySelectorAll('button[data-split-col]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const name = btn.dataset.skillChip;
-          const val = Math.round(skillScores[name]);
-          const tpItems = (rep.turningPoints || []).slice(0, 6).map(tp => ({
-            title: `${tp.moveLabel} vs ${tp.opponent}`,
-            badge: `${tp.kind} −${(tp.loss / 100).toFixed(1)}`,
-            badgeCls: 'text-rose-400',
-            sub: tp.note || 'Tap to review in Analyze Game',
-            onClick: () => {
-              document.getElementById('anPgnInput').value = tp.rawPgn;
-              switchMode('analyze');
-              runSingleGameReview(tp.parsed, 12);
-            }
-          }));
-          openDd({
-            kicker: '6-Skill Breakdown',
-            title: `${name}: ${val}/100 (${val >= 78 ? 'Strong' : val >= 62 ? 'Solid' : 'Needs Work'})`,
-            advice: skillAdvice[name] || '',
-            items: tpItems,
-            actions: [{ label: 'Practice in Train (Drills) →', onClick: () => switchMode('train') }]
+          const isW = btn.dataset.splitCol === 'w';
+          const list = isW ? wRows : bRows;
+          if (typeof window.__openSwotDrilldown !== 'function') return;
+          window.__openSwotDrilldown({
+            kicker: 'Color Split',
+            title: `${isW ? 'White' : 'Black'} Games (${list.length} total)`,
+            advice: `Your average accuracy is <strong>${isW ? ws.acc : bs.acc}%</strong> as ${isW ? 'White' : 'Black'} with <strong>${isW ? ws.blnd : bs.blnd} blunders/game</strong>. Tap any game below to review.`,
+            items: list.slice(0, 8).map(gr => ({
+              title: `vs ${gr.opponent}`,
+              badge: `${gr.outcome === 'W' ? 'Win' : gr.outcome === 'L' ? 'Loss' : 'Draw'} · ${gr.acc}%`,
+              badgeCls: gr.outcome === 'W' ? 'text-emerald-400' : gr.outcome === 'L' ? 'text-rose-400' : 'text-[var(--muted-foreground)]',
+              sub: `${gr.opening} · ${gr.blunders} ??`,
+              onClick: () => {
+                document.getElementById('anPgnInput').value = gr.rawPgn;
+                switchMode('analyze');
+                runSingleGameReview(gr.parsed, 12);
+              }
+            }))
+          });
+        });
+      });
+    }
+
+    // --- Error Timing & Pattern Breakdown (clickable!) ---
+    const epEl = document.getElementById('swotErrorPatterns');
+    if (epEl) {
+      const tps = rep.turningPoints || [];
+      const openSlips = tps.filter(tp => parseInt(tp.moveLabel, 10) <= 10);
+      const midSlips = tps.filter(tp => { const m = parseInt(tp.moveLabel, 10); return m >= 11 && m <= 26; });
+      const endSlips = tps.filter(tp => parseInt(tp.moveLabel, 10) >= 27);
+      const cards = [
+        { k: 'Opening (M1–10)', v: openSlips.length, sub: 'early traps/slips', list: openSlips, advice: 'Early errors usually come from moving a piece twice or ignoring development.' },
+        { k: 'Middlegame (M11–26)', v: midSlips.length, sub: 'tactical swings', list: midSlips, advice: 'Slow down here and check your opponent\'s forcing moves before committing.' },
+        { k: 'Endgame (M27+)', v: endSlips.length, sub: 'late inaccuracies', list: endSlips, advice: 'Keep your king active and avoid rushing checks without a concrete gain.' },
+        { k: 'Blown Leads (+2.0+)', v: rep.blownLeads || 0, sub: 'conversion drops', list: tps.filter(tp => tp.kind === 'Miss'), advice: 'When up material or +2.0, trade pieces calmly and eliminate counterplay.' }
+      ];
+      epEl.innerHTML = cards.map((c, idx) => `<button type="button" data-ep-idx="${idx}" class="text-left rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] p-2.5 space-y-0.5 transition cursor-pointer">
+        <div class="text-[10px] text-[var(--muted-foreground)]">${c.k}</div>
+        <div class="font-mono text-base font-bold ${c.v > 0 ? 'text-rose-400' : 'text-emerald-400'}">${c.v}</div>
+        <div class="text-[10px] text-[var(--muted-foreground)]">${c.sub} →</div>
+      </button>`).join('');
+      epEl.querySelectorAll('button[data-ep-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = cards[parseInt(btn.dataset.epIdx, 10)];
+          if (!c || typeof window.__openSwotDrilldown !== 'function') return;
+          window.__openSwotDrilldown({
+            kicker: 'Error Timing Breakdown',
+            title: `${c.k}: ${c.v} moment${c.v === 1 ? '' : 's'}`,
+            advice: c.advice,
+            items: c.list.slice(0, 6).map(tp => ({
+              title: `${tp.moveLabel} vs ${tp.opponent}`,
+              badge: `${tp.kind} −${(tp.loss / 100).toFixed(1)}`,
+              badgeCls: 'text-rose-400',
+              sub: tp.note || 'Tap to open in Analyze Game',
+              onClick: () => {
+                document.getElementById('anPgnInput').value = tp.rawPgn;
+                switchMode('analyze');
+                runSingleGameReview(tp.parsed, 12);
+              }
+            })),
+            actions: [{ label: 'Drill These in Train →', onClick: () => switchMode('train') }]
           });
         });
       });
