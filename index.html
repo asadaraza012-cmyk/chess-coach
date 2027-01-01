@@ -578,7 +578,14 @@
       </div>
 
       <!-- Analysis Results -->
-      <div id="anResults" class="hidden space-y-4">
+      <div id="anResults" class="hidden space-y-3">
+        <div id="anTopNavBar" class="flex flex-wrap items-center justify-between gap-2 bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 shadow-sm">
+          <div class="flex items-center gap-2">
+            <button id="anBackBtn" type="button" title="Back to previous view" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">← Back</button>
+            <button id="anExitBtn" type="button" title="Exit to Play Coach" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] text-rose-400 cursor-pointer shrink-0">Exit</button>
+          </div>
+          <span id="anNavSourceNote" class="text-[11px] text-[var(--muted-foreground)] truncate">Game Review · Depth 14</span>
+        </div>
         <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_370px] gap-4 items-start">
           <!-- Left: Coach Banner + Board + Controls Below -->
           <div class="space-y-2.5 flex flex-col items-center w-full">
@@ -761,10 +768,10 @@
           <input id="swotCount" type="number" inputmode="numeric" min="1" max="100" value="20" aria-label="Number of recent games (1 to 100)" title="Exact number of recent games to analyze (1–100)" placeholder="1–100" class="text-xs font-mono px-2.5 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
           <select id="swotDepthSelect" aria-label="SWOT analysis depth" title="Engine search depth per move" class="text-xs font-medium px-2 py-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer">
             <option value="6">Depth 6 (Ultra Fast)</option>
-            <option value="8" selected>Depth 8 (Fast)</option>
+            <option value="8">Depth 8 (Fast)</option>
             <option value="10">Depth 10 (Balanced)</option>
             <option value="12">Depth 12 (Strong)</option>
-            <option value="14">Depth 14 (Deep)</option>
+            <option value="14" selected>Depth 14 (Deep)</option>
           </select>
           <button id="swotRunBtn" class="text-xs font-semibold px-4 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm whitespace-nowrap">Generate SWOT</button>
         </div>
@@ -5211,8 +5218,10 @@
 
   let currentMode = 'play';
   let lastModeBeforeTrain = 'play';
+  let lastModeBeforeAnalyze = 'play';
   function switchMode(mode) {
     if (mode === 'train' && currentMode !== 'train') lastModeBeforeTrain = currentMode;
+    if (mode === 'analyze' && currentMode !== 'analyze') lastModeBeforeAnalyze = currentMode;
     currentMode = mode;
     Object.keys(modeBtns).forEach(k => {
       const active = k === mode;
@@ -5222,8 +5231,22 @@
         : 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer shrink-0 inline-flex items-center gap-1.5';
     });
     playHeaderControls.classList.toggle('hidden', mode !== 'play');
+    if (mode === 'analyze') {
+      const backBtn = document.getElementById('anBackBtn');
+      if (backBtn) backBtn.textContent = lastModeBeforeAnalyze === 'swot' ? '← Back to SWOT' : (lastModeBeforeAnalyze === 'train' ? '← Back to Drills' : '← Back');
+    }
     if (mode === 'train' && typeof renderTrainView === 'function') renderTrainView();
   }
+  const anBackBtnEl = document.getElementById('anBackBtn');
+  if (anBackBtnEl) anBackBtnEl.addEventListener('click', () => {
+    sfAnalysisCancelToken++;
+    switchMode(lastModeBeforeAnalyze || 'play');
+  });
+  const anExitBtnEl = document.getElementById('anExitBtn');
+  if (anExitBtnEl) anExitBtnEl.addEventListener('click', () => {
+    sfAnalysisCancelToken++;
+    switchMode('play');
+  });
   modeBtns.play.addEventListener('click', () => switchMode('play'));
   modeBtns.analyze.addEventListener('click', () => switchMode('analyze'));
   modeBtns.swot.addEventListener('click', () => switchMode('swot'));
@@ -5955,6 +5978,8 @@
     progPct.textContent = '0%';
     progText.textContent = 'Preparing fast engine analysis…';
     resetAnChatGreeting();
+    const navNote = document.getElementById('anNavSourceNote');
+    if (navNote) navNote.textContent = (lastModeBeforeAnalyze === 'swot' ? 'From SWOT · ' : '') + `Depth ${Math.max(12, Math.min(20, depth))}`;
 
     const total = parsedGame.moves.length;
     const states = [parsedGame.moves[0].stateBefore, ...parsedGame.moves.map(m => m.stateAfter)];
@@ -6457,7 +6482,7 @@
     const openGameInAnalyze = (rawPgn, parsed) => {
       document.getElementById('anPgnInput').value = rawPgn;
       switchMode('analyze');
-      runSingleGameReview(parsed, 12);
+      runSingleGameReview(parsed, 14);
     };
 
     const ddWrap = document.getElementById('swotDrilldown');
@@ -6775,7 +6800,7 @@
         card.addEventListener('click', () => {
           document.getElementById('anPgnInput').value = tp.rawPgn;
           switchMode('analyze');
-          runSingleGameReview(tp.parsed, 12);
+          runSingleGameReview(tp.parsed, 14);
         });
         tpEl.appendChild(card);
       });
@@ -6821,14 +6846,14 @@
       tr.addEventListener('click', () => {
         document.getElementById('anPgnInput').value = gr.rawPgn;
         switchMode('analyze');
-        runSingleGameReview(gr.parsed, 2);
+        runSingleGameReview(gr.parsed, 14);
       });
       tbody.appendChild(tr);
     });
   }
 
-  function runSwotAnalysis(games, targetPlayer, sourceLabel, swotDepth = 8) {
-    const safeDepth = Math.max(6, Math.min(14, parseInt(swotDepth, 10) || 8));
+  function runSwotAnalysis(games, targetPlayer, sourceLabel, swotDepth = 14) {
+    const safeDepth = Math.max(6, Math.min(14, parseInt(swotDepth, 10) || 14));
     const swotMovetime = safeDepth >= 14 ? 950 : safeDepth >= 12 ? 620 : safeDepth >= 10 ? 400 : safeDepth >= 8 ? 260 : 170;
     const statusEl = document.getElementById('swotStatus');
     const progWrap = document.getElementById('swotProgressWrap');
@@ -7205,7 +7230,7 @@
   }
 
   // SWOT UI Listeners
-  const getSelectedSwotDepth = () => parseInt(document.getElementById('swotDepthSelect')?.value || '8', 10) || 8;
+  const getSelectedSwotDepth = () => parseInt(document.getElementById('swotDepthSelect')?.value || '14', 10) || 14;
 
   document.getElementById('swotDemoBtn').addEventListener('click', () => {
     const d = getSelectedSwotDepth();
@@ -8075,7 +8100,7 @@
               onClick: () => {
                 document.getElementById('anPgnInput').value = tp.rawPgn;
                 switchMode('analyze');
-                runSingleGameReview(tp.parsed, 12);
+                runSingleGameReview(tp.parsed, 14);
               }
             }));
             openDd({
@@ -8117,7 +8142,7 @@
           if (!gr) return;
           document.getElementById('anPgnInput').value = gr.rawPgn;
           switchMode('analyze');
-          runSingleGameReview(gr.parsed, 12);
+          runSingleGameReview(gr.parsed, 14);
         });
       });
     }
@@ -8164,7 +8189,7 @@
               onClick: () => {
                 document.getElementById('anPgnInput').value = gr.rawPgn;
                 switchMode('analyze');
-                runSingleGameReview(gr.parsed, 12);
+                runSingleGameReview(gr.parsed, 14);
               }
             }))
           });
@@ -8206,7 +8231,7 @@
               onClick: () => {
                 document.getElementById('anPgnInput').value = tp.rawPgn;
                 switchMode('analyze');
-                runSingleGameReview(tp.parsed, 12);
+                runSingleGameReview(tp.parsed, 14);
               }
             })),
             actions: [{ label: 'Drill These in Train →', onClick: () => switchMode('train') }]
@@ -8247,7 +8272,7 @@
               onClick: () => {
                 document.getElementById('anPgnInput').value = tp.rawPgn;
                 switchMode('analyze');
-                runSingleGameReview(tp.parsed, 12);
+                runSingleGameReview(tp.parsed, 14);
               }
             })),
             actions: [{ label: 'Fix This Habit in Train (Drills) →', onClick: () => switchMode('train') }]
