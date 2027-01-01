@@ -6034,8 +6034,9 @@
           };
           slots.push(mainSlot);
         } else {
-          // Spawn parallel Stockfish 19 Lite WASM pool (2-3 workers, no SharedArrayBuffer required)
-          const poolSize = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) >= 4 ? 3 : 2));
+          // Spawn parallel Stockfish 19 Lite WASM pool (2-4 workers, no SharedArrayBuffer required)
+          const hw = navigator.hardwareConcurrency || 2;
+          const poolSize = Math.max(1, hw >= 8 ? 4 : hw >= 4 ? 3 : 2);
           progText.textContent = `Starting ${poolSize} parallel Stockfish workers (depth ${sfDepth})…`;
           const created = await Promise.allSettled(Array.from({ length: poolSize }, () => createSfWasmWorker(24, 'lite')));
           for (const r of created) {
@@ -6068,11 +6069,21 @@
               updateProgress(`depth ${sfDepth}`);
               continue;
             }
+            const cacheKey = `${stateToFEN(st)}|d${sfDepth}`;
+            const cachedHit = window.__fenEvalCache && window.__fenEvalCache.get(cacheKey);
+            if (cachedHit) {
+              posEvals[i] = cachedHit;
+              avgDepthSum += cachedHit.depth || sfDepth;
+              avgDepthCnt++;
+              doneCount++;
+              updateProgress(`cached`);
+              continue;
+            }
             try {
               const res = await runSfOnSlot(slot, st, { depth: sfDepth, multiPv: 1, movetime: sfTimeCap, depthCap: true });
               const legal = generateLegalMoves(st);
               const bMv = uciToMoveObj(st, res.bestMove);
-              posEvals[i] = {
+              const entry = {
                 evalWhite: res.noScore ? null : res.evalWhite,
                 move: bMv,
                 san: bMv ? moveToSAN(st, bMv, legal) : '',
@@ -6080,6 +6091,11 @@
                 top: (res.lines || []).map(ln => ({ move: uciToMoveObj(st, ln.move), scoreCp: ln.scoreSideCp, evalWhite: ln.evalWhite })).filter(x => x.move),
                 depth: res.depth || sfDepth
               };
+              posEvals[i] = entry;
+              if (window.__fenEvalCache && !res.noScore) {
+                if (window.__fenEvalCache.size > 1500) window.__fenEvalCache.delete(window.__fenEvalCache.keys().next().value);
+                window.__fenEvalCache.set(cacheKey, entry);
+              }
               avgDepthSum += res.depth || sfDepth;
               avgDepthCnt++;
             } catch (_) {
@@ -6852,9 +6868,15 @@
     });
   }
 
+  window.__fenEvalCache = window.__fenEvalCache || new Map();
+
   function runSwotAnalysis(games, targetPlayer, sourceLabel, swotDepth = 14) {
     const safeDepth = Math.max(6, Math.min(14, parseInt(swotDepth, 10) || 14));
-    const swotMovetime = safeDepth >= 14 ? 950 : safeDepth >= 12 ? 620 : safeDepth >= 10 ? 400 : safeDepth >= 8 ? 260 : 170;
+    const swotMovetime = safeDepth >= 14 ? 520 : safeDepth >= 12 ? 380 : safeDepth >= 10 ? 280 : safeDepth >= 8 ? 200 : 140;
+    const swotCacheHits = { count: 0 };
+    let swotSlots = [];
+    let swotPoolToClose = [];
+    let swotPoolReady = false;
     const statusEl = document.getElementById('swotStatus');
     const progWrap = document.getElementById('swotProgressWrap');
     const progBar = document.getElementById('swotProgressBar');
@@ -6906,6 +6928,9 @@
 
     async function processNextGame() {
       if (gIdx >= games.length) {
+        swotPoolToClose.forEach(w => { try { w.terminate(); } catch (_) {} });
+        swotPoolToClose = [];
+        swotSlots = [];
         progWrap.classList.add('hidden');
         const n = games.length;
         const winRate = Math.round((wins / n) * 100);
@@ -7116,6 +7141,78 @@
       let firstErrThisGame = null;
       const sign = pCol === 'w' ? 1 : -1;
 
+      // Initialize reusable parallel Stockfish 19 Lite WASM pool once across all SWOT games
+      if (sfAvailable && sfMode === 'wasm' && !swotPoolReady) {
+        swotPoolReady = true;
+        if (sfTier !== 'full') {
+          const hw = navigator.hardwareConcurrency || 2;
+          const poolSize = Math.max(1, hw >= 8 ? 4 : hw >= 4 ? 3 : 2);
+          progText.textContent = `Starting ${poolSize} parallel Stockfish workers (Depth ${safeDepth})…`;
+          const created = await Promise.allSettled(Array.from({ length: poolSize }, () => createSfWasmWorker(24, 'lite')));
+          for (const r of created) {
+            if (r.status === 'fulfilled') {
+              swotSlots.push(r.value);
+              swotPoolToClose.push(r.value.worker);
+            }
+          }
+        }
+      }
+
+      // Batch all unique uncached before/after positions for this game across the parallel worker pool
+      const gameFenMap = new Map();
+      if (sfAvailable && sfMode === 'wasm' && swotSlots.length > 0) {
+        const toEval = [];
+        const queuedKeys = new Set();
+        const maybeQueue = (st) => {
+          const legal = generateLegalMoves(st);
+          if (legal.length <= 1) return; // terminal or forced single move
+          const fen = stateToFEN(st);
+          const ck = `${fen}|d${safeDepth}`;
+          const cached = window.__fenEvalCache && window.__fenEvalCache.get(ck);
+          if (cached) {
+            gameFenMap.set(ck, cached);
+            swotCacheHits.count++;
+            return;
+          }
+          if (!queuedKeys.has(ck)) {
+            queuedKeys.add(ck);
+            toEval.push({ st, ck, legal });
+          }
+        };
+        toAnalyze.forEach(mi => {
+          const mv = g.moves[mi];
+          maybeQueue(mv.stateBefore);
+          maybeQueue(mv.stateAfter);
+        });
+
+        let ptr = 0;
+        const workerTask = async (slot) => {
+          while (ptr < toEval.length) {
+            const job = toEval[ptr++];
+            try {
+              const res = await runSfOnSlot(slot, job.st, { depth: safeDepth, multiPv: 1, movetime: swotMovetime, depthCap: true });
+              if (!res.noScore) {
+                const bMv = uciToMoveObj(job.st, res.bestMove);
+                const entry = {
+                  evalWhite: res.evalWhite,
+                  move: bMv,
+                  san: bMv ? moveToSAN(job.st, bMv, job.legal) : '',
+                  pv: pvUciToSan(job.st, res.pv),
+                  top: (res.lines || []).map(ln => ({ move: uciToMoveObj(job.st, ln.move), scoreCp: ln.scoreSideCp, evalWhite: ln.evalWhite })).filter(x => x.move),
+                  depth: res.depth || safeDepth
+                };
+                gameFenMap.set(job.ck, entry);
+                if (window.__fenEvalCache) {
+                  if (window.__fenEvalCache.size > 1500) window.__fenEvalCache.delete(window.__fenEvalCache.keys().next().value);
+                  window.__fenEvalCache.set(job.ck, entry);
+                }
+              }
+            } catch (_) {}
+          }
+        };
+        if (toEval.length) await Promise.all(swotSlots.map(slot => workerTask(slot)));
+      }
+
       for (const mi of toAnalyze) {
         const mv = g.moves[mi];
         const moveNum = Math.floor(mi / 2) + 1;
@@ -7123,17 +7220,23 @@
 
         if (sfAvailable) {
           try {
-            const bSf = await sfAnalyze(mv.stateBefore, { depth: safeDepth, multiPv: 1, movetime: swotMovetime, depthCap: true });
+            const bKey = `${stateToFEN(mv.stateBefore)}|d${safeDepth}`;
+            const aKey = `${stateToFEN(mv.stateAfter)}|d${safeDepth}`;
+            const bCached = gameFenMap.get(bKey) || (window.__fenEvalCache && window.__fenEvalCache.get(bKey));
+            const bSf = bCached || await sfAnalyze(mv.stateBefore, { depth: safeDepth, multiPv: 1, movetime: swotMovetime, depthCap: true });
+            const bBestMoveObj = bCached ? bCached.move : uciToMoveObj(mv.stateBefore, bSf.bestMove);
             const playedKey = `${sqToName(mv.move.fr, mv.move.fc)}${sqToName(mv.move.tr, mv.move.tc)}${(mv.move.promo || '').toLowerCase()}`;
+            const bBestKey = bBestMoveObj ? `${sqToName(bBestMoveObj.fr, bBestMoveObj.fc)}${sqToName(bBestMoveObj.tr, bBestMoveObj.tc)}${(bBestMoveObj.promo || '').toLowerCase()}` : '';
             beforeCp = (bSf.noScore ? 0 : bSf.evalWhite) * sign;
-            bestMoveForNote = uciToMoveObj(mv.stateBefore, bSf.bestMove);
+            bestMoveForNote = bBestMoveObj;
 
-            if (bSf.bestMove && bSf.bestMove === playedKey) {
+            if (bBestKey && bBestKey === playedKey) {
               afterCp = beforeCp; // exact top engine move — zero extra search needed!
             } else if (generateLegalMoves(mv.stateAfter).length === 0) {
               afterCp = (isInCheck(mv.stateAfter.board, mv.stateAfter.turn) ? (mv.stateAfter.turn === 'w' ? -MATE_SCORE : MATE_SCORE) : 0) * sign;
             } else {
-              const aSf = await sfAnalyze(mv.stateAfter, { depth: safeDepth, multiPv: 1, movetime: Math.round(swotMovetime * 0.9), depthCap: true });
+              const aCached = gameFenMap.get(aKey) || (window.__fenEvalCache && window.__fenEvalCache.get(aKey));
+              const aSf = aCached || await sfAnalyze(mv.stateAfter, { depth: safeDepth, multiPv: 1, movetime: Math.round(swotMovetime * 0.9), depthCap: true });
               afterCp = (aSf.noScore ? bSf.evalWhite : aSf.evalWhite) * sign;
             }
           } catch (_) {
@@ -7222,7 +7325,9 @@
       const pct = Math.round((gIdx / games.length) * 100);
       progBar.style.width = pct + '%';
       progPct.textContent = pct + '%';
-      progText.textContent = `Analyzing game ${gIdx} of ${games.length} (${oppName}) · ${totalMovesAnalyzed} moves checked…`;
+      const hitStr = swotCacheHits.count > 0 ? ` · ${swotCacheHits.count} cached` : '';
+      const wkStr = swotSlots.length > 1 ? ` · ${swotSlots.length}x parallel` : '';
+      progText.textContent = `Analyzing game ${gIdx} of ${games.length} (${oppName}) · ${totalMovesAnalyzed} moves checked${wkStr}${hitStr}…`;
       setTimeout(processNextGame, 12);
     }
 
