@@ -1033,7 +1033,7 @@
       </div>
     </section>
 
-    <!-- VIEW 4: TRAIN (DRILLS) — ACTIVE IMPROVEMENT LOOP -->
+    <!-- VIEW 4: TRAIN (ACADEMY & DRILLS) — STRUCTURED IMPROVEMENT HUB -->
     <section id="viewTrain" class="hidden space-y-4">
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1041,18 +1041,30 @@
             <button id="trainBackBtn" type="button" title="Back to previous tab" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">← Back</button>
             <button id="trainExitBtn" type="button" title="Exit to Play Coach" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] text-rose-400 cursor-pointer shrink-0">Exit</button>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div id="trainMyDrillModes" class="flex flex-wrap items-center gap-1.5">
             <button id="trainModeRetryBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Retry Mistakes</button>
             <button id="trainModePreventBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Blunder Preventer</button>
             <button id="trainModePlanBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">SWOT Plan</button>
           </div>
         </div>
-        <div>
-          <h2 class="text-sm sm:text-base font-bold tracking-tight">Train (Drills) — Your Personal Mistake Trainer</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">Every Mistake/Blunder from Play, Analyze &amp; SWOT is saved automatically in your browser with spaced repetition.</p>
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold tracking-tight">Training Academy &amp; Personal Drills</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Structured lessons across Openings, Middlegame, Endgame &amp; Skills with Master + Player games — plus your personal Mistake Bank.</p>
+          </div>
+          <span id="academyProgressPill" class="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">0 solved</span>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+        <!-- Primary Academy Section Switcher -->
+        <div id="academySectionBar" class="flex gap-1.5 overflow-x-auto pb-0.5">
+          <button type="button" data-acad-sec="drills" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0">My Drills</button>
+          <button type="button" data-acad-sec="opening" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Opening</button>
+          <button type="button" data-acad-sec="middlegame" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Middlegame</button>
+          <button type="button" data-acad-sec="endgame" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Endgame</button>
+          <button type="button" data-acad-sec="skills" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0">Skills</button>
+        </div>
+
+        <div id="trainStatsRow" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
           <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
             <div id="trainStatDue" class="font-mono text-base font-bold text-amber-400">0</div>
             <div class="text-[10px] text-[var(--muted-foreground)]">Due Today</div>
@@ -1070,6 +1082,37 @@
             <div class="text-[10px] text-[var(--muted-foreground)]">Session Streak</div>
           </div>
         </div>
+      </div>
+
+      <!-- Academy Subsection Browser (Opening / Middlegame / Endgame / Skills) -->
+      <div id="academyBrowser" class="hidden space-y-3">
+        <div id="academySubBar" class="flex gap-1.5 overflow-x-auto pb-0.5"></div>
+        <div id="academySwotOpeningsWrap" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 shadow-sm space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Your Played Openings (from SWOT Report)</h3>
+            <button id="academyOpenSwotBtn" type="button" class="text-[10px] font-semibold text-[var(--primary)] hover:underline cursor-pointer">Open SWOT →</button>
+          </div>
+          <div id="academySwotOpeningsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
+        </div>
+        <div id="academyTopicGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Active Academy Exercise Banner (shown when practicing a curated topic) -->
+      <div id="academyActiveBanner" class="hidden bg-[var(--card)] border border-[var(--primary)]/40 rounded-xl p-3.5 shadow-sm space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <button id="academyBackToTopicsBtn" type="button" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shrink-0">← Topics</button>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span id="academyTopicTitle" class="text-xs sm:text-sm font-bold truncate">—</span>
+                <span id="academyTopicBadge" class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 shrink-0">Master Game</span>
+              </div>
+              <div id="academyTopicMeta" class="text-[10px] text-[var(--muted-foreground)] truncate">—</div>
+            </div>
+          </div>
+          <button id="academyAnalyzeModelBtn" type="button" class="hidden text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/35 hover:bg-[var(--primary)]/25 cursor-pointer shrink-0">Study Model Game →</button>
+        </div>
+        <p id="academyTopicBrief" class="text-xs text-[var(--foreground)] leading-snug"></p>
       </div>
 
       <!-- Interactive SWOT Practical Training Plan Panel -->
@@ -7542,7 +7585,15 @@
   let trainSolvedCurrent = false;
   let trainFlipped = false;
 
+  let activeAcademyTopic = null;
+  let activeAcademyList = [];
+
   function getCurrentDrill() {
+    if (activeAcademyTopic) {
+      const list = activeAcademyList.length ? activeAcademyList : [activeAcademyTopic];
+      const idx = Math.max(0, list.findIndex(x => x.id === activeAcademyTopic.id));
+      return { drill: activeAcademyTopic, index: idx, total: list.length };
+    }
     const all = getAllDrills();
     if (!all.length) return null;
     trainIdx = ((trainIdx % all.length) + all.length) % all.length;
@@ -7584,6 +7635,11 @@
   function recordDrillResult(drill, ok) {
     if (ok) trainSessionStreak++;
     else trainSessionStreak = 0;
+    if (drill && drill.isAcademy) {
+      if (ok && typeof markAcademySolved === 'function') markAcademySolved(drill.id);
+      renderTrainStatsAndList();
+      return;
+    }
     if (!drill.isStarter) {
       const bank = loadMistakeBank();
       const rec = bank.find(x => x.id === drill.id);
@@ -7969,7 +8025,10 @@
   const trainExitBtn = document.getElementById('trainExitBtn');
   if (trainExitBtn) trainExitBtn.addEventListener('click', () => switchMode('play'));
   const trainPrevBtn = document.getElementById('trainPrevBtn');
-  if (trainPrevBtn) trainPrevBtn.addEventListener('click', () => { trainIdx--; loadCurrentDrill(); });
+  if (trainPrevBtn) trainPrevBtn.addEventListener('click', () => {
+    if (activeAcademyTopic && typeof stepAcademyTopic === 'function') { stepAcademyTopic(-1); return; }
+    trainIdx--; loadCurrentDrill();
+  });
   const trainFlipBtn = document.getElementById('trainFlipBtn');
   if (trainFlipBtn) trainFlipBtn.addEventListener('click', () => {
     trainFlipped = !trainFlipped;
@@ -7986,7 +8045,10 @@
     switchMode('train');
     setTrainMode('plan');
   });
-  document.getElementById('trainNextBtn').addEventListener('click', () => { trainIdx++; loadCurrentDrill(); });
+  document.getElementById('trainNextBtn').addEventListener('click', () => {
+    if (activeAcademyTopic && typeof stepAcademyTopic === 'function') { stepAcademyTopic(1); return; }
+    trainIdx++; loadCurrentDrill();
+  });
   document.getElementById('trainHintBtn').addEventListener('click', () => {
     const cur = getCurrentDrill();
     if (!cur || !trainState) return;
@@ -8629,6 +8691,541 @@ Student question: "${question}"`;
       return null;
     }
   }
+
+  // =========================================================
+  // 12. TRAINING ACADEMY (Opening / Middlegame / Endgame / Skills)
+  // =========================================================
+  const ACADEMY_DONE_KEY = 'chessCoach_academyDone_v1';
+  const ACADEMY_SECTIONS = {
+    opening: { label: 'Opening', subs: ['Learn New Openings', 'Improve Played Openings', 'Opening Traps'] },
+    middlegame: { label: 'Middlegame', subs: ['Planning & Strategy', 'Tactical Planning', 'Positional Middlegame', 'Attack & Defense', 'Pawn Structures'] },
+    endgame: { label: 'Endgame', subs: ['King & Pawn', 'Rook Endgames', 'Double Rook Endgames', 'Queen Endgames', 'Minor Piece Endgames', 'Conversion & Combinations'] },
+    skills: { label: 'Skills', subs: ['Tactics', 'Positional Play', 'Evaluation & Visualization', 'Conversion & Simplification', 'Time Management'] }
+  };
+
+  const TRAINING_ACADEMY = [
+    // OPENING: LEARN NEW
+    {
+      id: 'op-italian', section: 'opening', sub: 'Learn New Openings', title: 'Italian Game: Classical Center',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Greco vs Amateur · 1620 (Theme)',
+      fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+      bestSan: 'c3', sanPlayed: 'h3', tag: 'Opening',
+      brief: 'Prepare the strong central push d4 with tempo against Black’s bishop on c5.',
+      why: 'c3 supports d4 right in the center, building a classical two-pawn center while attacking the bishop on c5.',
+      modelPgn: '[Event "Italian Game Theme"]\n[White "Gioachino Greco"]\n[Black "Amateur"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 7. Nc3 Nxe4 8. O-O Bxc3 9. bxc3 d5 10. Ba3 dxc4 11. Re1 f5 12. Nd2 Kf7 13. Nxe4 fxe4 14. Rxe4 1-0'
+    },
+    {
+      id: 'op-sicilian', section: 'opening', sub: 'Learn New Openings', title: 'Sicilian Defense: Open Strike',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Kasparov vs Topalov · 1999 (Theme)',
+      fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq c6 0 2',
+      bestSan: 'd4', sanPlayed: 'Bc4', tag: 'Opening',
+      brief: 'Challenge Black’s c5 pawn immediately to open the center while ahead in development.',
+      why: 'd4 leads into the sharp Open Sicilian, giving White open lines and a lead in piece development.',
+      modelPgn: '[Event "Open Sicilian Model"]\n[White "Grandmaster"]\n[Black "SicilianPlayer"]\n[Result "1-0"]\n\n1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be3 e5 7. Nb3 Be6 8. f3 Be7 9. Qd2 O-O 10. O-O-O Nbd7 1-0'
+    },
+    {
+      id: 'op-qgd', section: 'opening', sub: 'Learn New Openings', title: 'Queen’s Gambit: Central Claim',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Capablanca vs Tartakower · 1924 (Theme)',
+      fen: 'rnbqkbnr/ppp2ppp/4p3/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3',
+      bestSan: 'Nc3', sanPlayed: 'a3', tag: 'Opening',
+      brief: 'Increase pressure on d5 while keeping your bishop diagonals open.',
+      why: 'Nc3 develops actively, adds pressure to d5, and prepares e4 or Nf3 naturally.'
+    },
+    {
+      id: 'op-london', section: 'opening', sub: 'Learn New Openings', title: 'London System: Solid Setup',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Practical Club Repertoire',
+      fen: 'rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/5N2/PPP1PPPP/RN1QKB1R w KQkq - 2 3',
+      bestSan: 'e3', sanPlayed: 'Nc3', tag: 'Opening',
+      brief: 'Build the solid London pyramid supporting d4 and preparing Bd3.',
+      why: 'e3 secures the d4 pawn, locks out early counterplay, and opens the f1-bishop toward d3.'
+    },
+    {
+      id: 'op-carokann', section: 'opening', sub: 'Learn New Openings', title: 'Caro-Kann: Resilient Counter',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Karpov Classical Theme',
+      fen: 'rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq d6 0 3',
+      bestSan: 'Nc3', sanPlayed: 'c4', tag: 'Opening',
+      brief: 'Defend the e4 pawn cleanly while keeping maximum piece flexibility.',
+      why: 'Nc3 develops a piece naturally and challenges d5 right away without loosening your pawn structure.'
+    },
+
+    // OPENING: IMPROVE PLAYED
+    {
+      id: 'op-improve-dev', section: 'opening', sub: 'Improve Played Openings', title: 'Opening Principle: Castle First',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Practical Club Principle',
+      fen: 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 1 5',
+      bestSan: 'O-O', sanPlayed: 'Bg5', tag: 'King Safety',
+      brief: 'Before starting an attack, get your king safe and connect your rook.',
+      why: 'O-O secures your king immediately and prepares central action with Re1 or c3/d4.'
+    },
+
+    // OPENING: TRAPS
+    {
+      id: 'op-trap-legal', section: 'opening', sub: 'Opening Traps', title: 'Legal’s Trap: Queen Sacrifice',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Legal vs Saint Brie · 1750',
+      fen: 'r2qkbnr/ppp2p1p/2np2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5',
+      bestSan: 'Nxe5', sanPlayed: 'd3', tag: 'Opening Trap',
+      brief: 'Black pinned your knight on f3. Find the classic queen-sacrifice trap!',
+      why: 'After Nxe5! Bxd1?? Bxf7+ Ke7 Nd5# is checkmate!',
+      modelPgn: '[Event "Legal’s Mate"]\n[White "Sire de Legal"]\n[Black "Saint Brie"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5# 1-0'
+    },
+    {
+      id: 'op-trap-scholars', section: 'opening', sub: 'Opening Traps', title: 'Stop Scholar’s Mate Cleanly',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Common Club Trap Defense',
+      fen: 'r1bqkb1r/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 4 3',
+      bestSan: 'g6', sanPlayed: 'Bc5', tag: 'Opening Trap',
+      brief: 'White threatens Qxf7#. Find the safest move that attacks the queen immediately.',
+      why: 'g6 blocks the f7 mate threat and kicks White’s queen away with tempo — unlike Bc5?? which allows Qxf7#.'
+    },
+    {
+      id: 'op-trap-fried', section: 'opening', sub: 'Opening Traps', title: 'Fried Liver Counter: Polerio Defense',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Classical Two Knights Theory',
+      fen: 'r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R b KQkq - 1 5',
+      bestSan: 'Na5', sanPlayed: 'Bc5', tag: 'Opening Trap',
+      brief: 'White is piling up on f7. Strike back at the bishop instead of playing passively!',
+      why: 'Na5! counterattacks c4 and wins active counterplay for the pawn, avoiding the dangerous Fried Liver Attack.'
+    },
+    {
+      id: 'op-trap-blackburne', section: 'opening', sub: 'Opening Traps', title: 'Refute Blackburne Shilling Trap',
+      level: 'Club', sourceType: 'Player Game', modelGame: 'Online Blitz Refutation',
+      fen: 'r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 4',
+      bestSan: 'Nxd4', sanPlayed: 'Nxe5', tag: 'Opening Trap',
+      brief: 'Black left e5 hanging as bait! Grab safely instead of falling for Qg5!.',
+      why: 'Nxd4! stays ahead cleanly and avoids Nxe5?? Qg5! forking e5 and g2.'
+    },
+    {
+      id: 'op-trap-elephant', section: 'opening', sub: 'Opening Traps', title: 'QGD Trap: Pin the c6 Knight',
+      level: 'Advanced', sourceType: 'Master Game', modelGame: 'QGD Classical Theme',
+      fen: 'r2qkb1r/pp3ppp/2n1bn2/2pp4/3P1B2/2N2N2/PPP2PPP/R2QKB1R w KQkq - 2 7',
+      bestSan: 'Nb5', sanPlayed: 'a3', tag: 'Opening Trap',
+      brief: 'Exploit the uncastled Black king and the weak c7 square immediately.',
+      why: 'Nb5 threatens the crushing Nc7+ fork against Black’s king and rook.'
+    },
+
+    // MIDDLEGAME: PLANNING & STRATEGY
+    {
+      id: 'mg-plan-rook', section: 'middlegame', sub: 'Planning & Strategy', title: 'Claim the Open File',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Morphy / Rubinstein Principle',
+      fen: 'r4rk1/ppp2ppp/2n2n2/3p4/3P4/2N2N2/PPP2PPP/R3R1K1 w - - 2 12',
+      bestSan: 'Re3', sanPlayed: 'h3', tag: 'Open File',
+      brief: 'Your rook controls the open e-file. Prepare to double rooks or swing sideways.',
+      why: 'Re3 keeps control of the e-file while preparing Rae1 to dominate the only open file.'
+    },
+    {
+      id: 'mg-plan-break', section: 'middlegame', sub: 'Planning & Strategy', title: 'Open the Center Favorably',
+      level: 'Club', sourceType: 'Player Game', modelGame: 'Middlegame Central Break',
+      fen: 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2BPP3/2N2N2/PPP2PPP/R1BQ1RK1 w - - 0 7',
+      bestSan: 'dxc5', sanPlayed: 'Be3', tag: 'Central Break',
+      brief: 'Strike right away to dismantle Black’s strong dark-squared bishop.',
+      why: 'dxc5 eliminates Black’s active bishop on c5 and opens the d-file for your queen and rooks.'
+    },
+    {
+      id: 'mg-plan-worst', section: 'middlegame', sub: 'Planning & Strategy', title: 'Improve Your Worst Piece',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Nimzowitsch Theme',
+      fen: 'r2q1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2NP1/PP3PBP/R1BQ1RK1 w - - 1 9',
+      bestSan: 'b3', sanPlayed: 'a3', tag: 'Strategy',
+      brief: 'Support c4 solidly and give your dark-squared bishop a clean route.',
+      why: 'b3 defends c4 firmly, prevents ...dxc4 disrupting your structure, and prepares Bb2.'
+    },
+
+    // MIDDLEGAME: TACTICAL PLANNING
+    {
+      id: 'mg-tac-7th', section: 'middlegame', sub: 'Tactical Planning', title: 'Seize the Open d-File',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Classic Rook Invasion',
+      fen: '3r2k1/pp3ppp/8/8/8/5N2/PP3PPP/3RR1K1 w - - 0 20',
+      bestSan: 'Rxd8#', sanPlayed: 'Re7', tag: 'Open File',
+      brief: 'Black’s back rank is completely unguarded after a careless move!',
+      why: 'Rxd8# wins immediately with back-rank checkmate — always check forcing captures first!'
+    },
+    {
+      id: 'mg-tac-deflect', section: 'middlegame', sub: 'Tactical Planning', title: 'Back-Rank Mate Alert',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Club Blunder Classic',
+      fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 25',
+      bestSan: 'Rd8#', sanPlayed: 'Kf1', tag: 'Back-Rank',
+      brief: 'Black’s king is trapped behind its own pawns. Deliver the knockout!',
+      why: 'Rd8# is instant back-rank checkmate because f7, g7, and h7 block every escape square.'
+    },
+
+    // MIDDLEGAME: POSITIONAL
+    {
+      id: 'mg-pos-outpost', section: 'middlegame', sub: 'Positional Middlegame', title: 'Jump Into the d5 Outpost',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Botvinnik / Karpov Outpost Theme',
+      fen: 'r2q1rk1/pp2bppp/3p1n2/4p3/4P3/2N2N2/PPP1BPPP/R2Q1RK1 w - - 0 11',
+      bestSan: 'Nd5', sanPlayed: 'a3', tag: 'Positional',
+      brief: 'Control the weak central d5 square before Black can contest it.',
+      why: 'Nd5 plants the knight on a commanding outpost — forcing Black to concede the bishop pair or a strong passed pawn after Nxd5 exd5.'
+    },
+
+    // MIDDLEGAME: ATTACK & DEFENSE
+    {
+      id: 'mg-att-greek', section: 'middlegame', sub: 'Attack & Defense', title: 'Greek Gift Sacrifice (Bxh7+)',
+      level: 'Advanced', sourceType: 'Master Game', modelGame: 'Classic Attacking Pattern',
+      fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 3 8',
+      bestSan: 'Bxh7+', sanPlayed: 'O-O', tag: 'Kingside Attack',
+      brief: 'Black’s knight is off f6 and your e5 pawn guards f6! Spot the sacrifice!',
+      why: 'Bxh7+! Kxh7 Ng5+ Kg8 Qh5 leads to a crushing kingside attack against Black’s exposed king.'
+    },
+
+    // MIDDLEGAME: PAWN STRUCTURES
+    {
+      id: 'mg-pawn-iqp', section: 'middlegame', sub: 'Pawn Structures', title: 'IQP Push: d4–d5 Break',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Isolated Queen’s Pawn Model',
+      fen: 'r1bq1rk1/pp3ppp/2n1pn2/8/3P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 0 12',
+      bestSan: 'Bg5', sanPlayed: 'a3', tag: 'Pawn Structure',
+      brief: 'With an isolated queen’s pawn, prioritize active piece play and pressure on f6.',
+      why: 'Bg5 develops actively, pins the f6 knight, and keeps dynamic attacking chances alive.'
+    },
+
+    // ENDGAME: KING & PAWN
+    {
+      id: 'eg-kp-race', section: 'endgame', sub: 'King & Pawn', title: 'Push the Passed Pawn',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Basic Passed Pawn Rule',
+      fen: '8/5k2/8/P7/8/8/5K2/8 w - - 0 40',
+      bestSan: 'a6', sanPlayed: 'Ke3', tag: 'Passed Pawn',
+      brief: 'Your pawn is outside Black’s king square. Run straight for promotion!',
+      why: 'a6! steps completely outside Black’s king square — the pawn promotes unstoppable.'
+    },
+    {
+      id: 'eg-kp-opp', section: 'endgame', sub: 'King & Pawn', title: 'Seize the Opposition',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Classic K+P Opposition',
+      fen: '8/8/4k3/8/4P3/4K3/8/8 w - - 0 45',
+      bestSan: 'Kd4', sanPlayed: 'Kf4', tag: 'Opposition',
+      brief: 'Step forward with your king to control the critical promotion squares.',
+      why: 'Kd4 marches ahead to control c5/d5/e5 and escort the e-pawn to promotion.'
+    },
+
+    // ENDGAME: ROOK
+    {
+      id: 'eg-rook-behind', section: 'endgame', sub: 'Rook Endgames', title: 'Win the Hanging Rook',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Tarrasch Endgame Principle',
+      fen: '8/P7/4k3/8/8/8/6K1/R5r1 w - - 0 50',
+      bestSan: 'Kxg1', sanPlayed: 'Kh2', tag: 'Rook Endgame',
+      brief: 'Black just checked recklessly in front of your king — calculate cleanly!',
+      why: 'Kxg1 eliminates the rook cleanly and your a7 pawn promotes next move.'
+    },
+    {
+      id: 'eg-rook-active', section: 'endgame', sub: 'Rook Endgames', title: 'Activate the Rook on the 7th',
+      level: 'Club', sourceType: 'Player Game', modelGame: 'Practical Rook Endgame',
+      fen: '6k1/pp3ppp/8/8/8/8/P4PPP/3R2K1 w - - 0 32',
+      bestSan: 'Rd7', sanPlayed: 'Kf1', tag: 'Rook Activity',
+      brief: 'Target Black’s undefended b7 pawn immediately while cutting off the king.',
+      why: 'Rd7 hits b7 and locks Black’s king on the back rank, forcing passive defense.'
+    },
+
+    // ENDGAME: DOUBLE ROOK
+    {
+      id: 'eg-2rook-7th', section: 'endgame', sub: 'Double Rook Endgames', title: 'Pigs on the 7th Rank',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Doubled Rooks Pattern',
+      fen: 'r5k1/1pR2ppp/8/8/8/8/PP3PPP/2R3K1 w - - 0 28',
+      bestSan: 'Rc8+', sanPlayed: 'Rxb7', tag: 'Double Rook',
+      brief: 'Back-rank tactics win fast with doubled rooks!',
+      why: 'Rc8+ forces Rxc8 Rxc8+ and checkmate on the back rank.'
+    },
+
+    // ENDGAME: QUEEN
+    {
+      id: 'eg-queen-cent', section: 'endgame', sub: 'Queen Endgames', title: 'Checkmate on the Back Rank',
+      level: 'Club', sourceType: 'Player Game', modelGame: 'Practical Queen Endgame',
+      fen: '6k1/5ppp/8/8/3Q4/8/5PPP/6K1 w - - 0 36',
+      bestSan: 'Qd8#', sanPlayed: 'Kf1', tag: 'Queen Endgame',
+      brief: 'Black’s king has no escape square on the back rank — spot the mate!',
+      why: 'Qd8# finishes the game instantly because Black’s pawns trap the king on g8.'
+    },
+
+    // ENDGAME: MINOR PIECES
+    {
+      id: 'eg-minor-knight', section: 'endgame', sub: 'Minor Piece Endgames', title: 'Active Knight Check',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Practical Minor Piece Finish',
+      fen: '6k1/5p1p/8/3N4/8/8/5PPP/6K1 w - - 0 38',
+      bestSan: 'Nf6+', sanPlayed: 'Kf1', tag: 'Minor Piece',
+      brief: 'Drive the enemy king back with tempo while improving your knight.',
+      why: 'Nf6+ pushes Black’s king away while preparing king activation and pawn advances.'
+    },
+
+    // ENDGAME: CONVERSION
+    {
+      id: 'eg-conv-trade', section: 'endgame', sub: 'Conversion & Combinations', title: 'Simplify Into Instant Mate',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Practical Simplification',
+      fen: '3r2k1/5ppp/8/8/8/8/5PPP/3RR1K1 w - - 0 34',
+      bestSan: 'Rxd8#', sanPlayed: 'Re8+', tag: 'Conversion',
+      brief: 'Trade cleanly into a winning finish without giving any counterplay!',
+      why: 'Rxd8# ends the game immediately by removing the last defender.'
+    },
+
+    // SKILLS: TACTICS
+    {
+      id: 'sk-tac-fork', section: 'skills', sub: 'Tactics', title: 'Knight Fork Threat on f7',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Classic Fork Motif',
+      fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
+      bestSan: 'Ng5', sanPlayed: 'd3', tag: 'Fork',
+      brief: 'Target f7 to threaten a crushing fork of Black’s queen and rook.',
+      why: 'Ng5 eyes f7 together with the bishop on c4, threatening Nxf7 forking queen and rook.'
+    },
+    {
+      id: 'sk-tac-pin', section: 'skills', sub: 'Tactics', title: 'Exploit the Absolute Pin',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Club Pin Motif',
+      fen: '4k3/4n3/8/8/8/8/4R3/6K1 w - - 0 30',
+      bestSan: 'Kf2', sanPlayed: 'Re6', tag: 'Pin',
+      brief: 'The knight on e7 is frozen by the pin. Bring your king up to collect it!',
+      why: 'Keeping the pin while marching your king closer traps the pinned knight with zero escape.'
+    },
+    {
+      id: 'sk-tac-skewer', section: 'skills', sub: 'Tactics', title: 'Skewer King & Queen',
+      level: 'Club', sourceType: 'Master Game', modelGame: 'Classic Skewer Pattern',
+      fen: '4k2q/8/8/8/8/8/8/R5K1 w - - 0 35',
+      bestSan: 'Ra8+', sanPlayed: 'Re1+', tag: 'Skewer',
+      brief: 'Line up the enemy king and queen on the same rank!',
+      why: 'Ra8+! skewers the king on e8 and queen on h8, winning the queen next move.'
+    },
+    {
+      id: 'sk-tac-backrank', section: 'skills', sub: 'Tactics', title: 'Back-Rank Pressure',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Classic Back-Rank',
+      fen: '5rk1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 29',
+      bestSan: 'Rd8', sanPlayed: 'h3', tag: 'Back-Rank',
+      brief: 'Pin and challenge the back-rank defender immediately.',
+      why: 'Rd8 pressures the rook on f8 along the back rank, forcing trades or threatening mate.'
+    },
+    {
+      id: 'sk-tac-scholars', section: 'skills', sub: 'Tactics', title: 'Immediate Mate on f7',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Pattern Recognition Drill',
+      fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+      bestSan: 'Qxf7#', sanPlayed: 'd3', tag: 'Checkmate',
+      brief: 'Both your queen and bishop aim at f7. Finish the game right now!',
+      why: 'Qxf7# is checkmate in one — the bishop on c4 defends the queen.'
+    },
+
+    // SKILLS: POSITIONAL PLAY
+    {
+      id: 'sk-pos-space', section: 'skills', sub: 'Positional Play', title: 'Develop & Control Center',
+      level: 'Beginner', sourceType: 'Master Game', modelGame: 'Classical Center Control',
+      fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+      bestSan: 'Nf3', sanPlayed: 'h4', tag: 'Positional',
+      brief: 'Develop with tempo against Black’s central e5 pawn.',
+      why: 'Nf3 develops your kingside knight, attacks e5 immediately, and prepares to castle early.'
+    },
+
+    // SKILLS: EVALUATION & VISUALIZATION
+    {
+      id: 'sk-eval-ahead', section: 'skills', sub: 'Evaluation & Visualization', title: 'Spot the Winning Recapture',
+      level: 'Club', sourceType: 'Player Game', modelGame: 'Evaluate Ahead',
+      fen: '6k1/5ppp/8/8/8/3q4/5PPP/3Q2K1 w - - 0 38',
+      bestSan: 'Qxd3', sanPlayed: 'Qe1', tag: 'Evaluation',
+      brief: 'Black’s queen stepped onto d3 undefended! Evaluate cleanly before rushing.',
+      why: 'Qxd3 wins the queen cleanly and converts immediately into an easy victory.'
+    },
+
+    // SKILLS: CONVERSION & SIMPLIFICATION
+    {
+      id: 'sk-conv-simp', section: 'skills', sub: 'Conversion & Simplification', title: 'Safe Trade Into Winning Game',
+      level: 'Club', sourceType: 'Player Game', modelGame: 'Practical Conversion',
+      fen: '4r1k1/5ppp/8/8/3q4/8/3Q1PPP/3R2K1 w - - 0 32',
+      bestSan: 'Qxd4', sanPlayed: 'Re1', tag: 'Conversion',
+      brief: 'Calculate one move deeper: is the back-rank check safe after Qxd4?',
+      why: 'After Qxd4 Re1+ Rxe1, White defends the back rank completely and stays up a full queen.'
+    },
+
+    // SKILLS: TIME MANAGEMENT
+    {
+      id: 'sk-time-safe', section: 'skills', sub: 'Time Management', title: 'Fast Safe Capture Under Pressure',
+      level: 'Beginner', sourceType: 'Player Game', modelGame: 'Low-Time Practicality',
+      fen: 'r1bqkb1r/pppp1ppp/2n5/4n3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 4',
+      bestSan: 'Nxe5', sanPlayed: 'd3', tag: 'Time Mgmt',
+      brief: 'Under time pressure, spot the forcing free capture immediately instead of hesitating.',
+      why: 'Nxe5 grabs the undefended knight cleanly — fast, safe, and winning.'
+    }
+  ].map(item => ({ ...item, isAcademy: true, source: item.modelGame }));
+
+  let academyActiveSection = 'drills'; // 'drills' | 'opening' | 'middlegame' | 'endgame' | 'skills'
+  let academyActiveSub = null;
+
+  function loadAcademyDone() {
+    try { return JSON.parse(localStorage.getItem(ACADEMY_DONE_KEY) || '[]'); } catch (_) { return []; }
+  }
+  function updateAcademyProgressPill() {
+    const pill = document.getElementById('academyProgressPill');
+    if (!pill) return;
+    const doneSet = new Set(loadAcademyDone());
+    const done = TRAINING_ACADEMY.filter(x => doneSet.has(x.id)).length;
+    pill.textContent = `${done} / ${TRAINING_ACADEMY.length} solved`;
+  }
+  function markAcademySolved(id) {
+    const done = new Set(loadAcademyDone());
+    done.add(id);
+    try { localStorage.setItem(ACADEMY_DONE_KEY, JSON.stringify([...done])); } catch (_) {}
+    updateAcademyProgressPill();
+  }
+  updateAcademyProgressPill();
+
+  function openAcademyTopic(topic, list) {
+    activeAcademyTopic = topic;
+    activeAcademyList = list || TRAINING_ACADEMY.filter(t => t.section === topic.section && t.sub === topic.sub);
+    document.getElementById('academyBrowser')?.classList.add('hidden');
+    const banner = document.getElementById('academyActiveBanner');
+    if (banner) {
+      banner.classList.remove('hidden');
+      document.getElementById('academyTopicTitle').textContent = topic.title;
+      const badge = document.getElementById('academyTopicBadge');
+      if (badge) {
+        badge.textContent = topic.sourceType || 'Exercise';
+        badge.className = topic.sourceType === 'Master Game'
+          ? 'text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 shrink-0'
+          : 'text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0';
+      }
+      document.getElementById('academyTopicMeta').textContent = `${topic.sub} · ${topic.level} · ${topic.modelGame}`;
+      document.getElementById('academyTopicBrief').textContent = topic.brief || '';
+      const modBtn = document.getElementById('academyAnalyzeModelBtn');
+      if (modBtn) {
+        if (topic.modelPgn) {
+          modBtn.classList.remove('hidden');
+          modBtn.onclick = () => {
+            document.getElementById('anPgnInput').value = topic.modelPgn;
+            const parsed = parseSinglePGN(topic.modelPgn);
+            switchMode('analyze');
+            runSingleGameReview(parsed, 14);
+          };
+        } else {
+          modBtn.classList.add('hidden');
+          modBtn.onclick = null;
+        }
+      }
+    }
+    document.getElementById('trainPlanPanel')?.classList.add('hidden');
+    document.getElementById('trainDrillGrid')?.classList.remove('hidden');
+    trainMode = 'retry';
+    loadCurrentDrill();
+  }
+
+  function stepAcademyTopic(delta) {
+    if (!activeAcademyList.length || !activeAcademyTopic) return;
+    const i = activeAcademyList.findIndex(x => x.id === activeAcademyTopic.id);
+    const nextIdx = ((i + delta) % activeAcademyList.length + activeAcademyList.length) % activeAcademyList.length;
+    openAcademyTopic(activeAcademyList[nextIdx], activeAcademyList);
+  }
+
+  function renderAcademyBrowser() {
+    const browser = document.getElementById('academyBrowser');
+    const subBar = document.getElementById('academySubBar');
+    const grid = document.getElementById('academyTopicGrid');
+    const swotWrap = document.getElementById('academySwotOpeningsWrap');
+    const swotList = document.getElementById('academySwotOpeningsList');
+    if (!browser || !subBar || !grid) return;
+
+    const secCfg = ACADEMY_SECTIONS[academyActiveSection];
+    if (!secCfg) return;
+    if (!academyActiveSub || !secCfg.subs.includes(academyActiveSub)) academyActiveSub = secCfg.subs[0];
+
+    subBar.innerHTML = secCfg.subs.map(s => {
+      const act = s === academyActiveSub;
+      const cnt = TRAINING_ACADEMY.filter(t => t.section === academyActiveSection && t.sub === s).length;
+      return `<button type="button" data-acad-sub="${escapeCoachHtml(s)}" class="text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer shrink-0 transition ${act ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${escapeCoachHtml(s)} <span class="opacity-75 font-mono">${cnt}</span></button>`;
+    }).join('');
+    subBar.querySelectorAll('button[data-acad-sub]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        academyActiveSub = btn.dataset.acadSub;
+        renderAcademyBrowser();
+      });
+    });
+
+    // Show user's real SWOT openings inside Opening -> Improve Played Openings
+    if (swotWrap && swotList) {
+      const showSwotOps = academyActiveSection === 'opening' && academyActiveSub === 'Improve Played Openings';
+      if (showSwotOps && lastSwotReport && Array.isArray(lastSwotReport.openings) && lastSwotReport.openings.length) {
+        swotWrap.classList.remove('hidden');
+        swotList.innerHTML = lastSwotReport.openings.slice(0, 6).map((o, i) => {
+          const col = o.winRate >= 55 ? 'text-emerald-400' : o.winRate >= 45 ? 'text-amber-400' : 'text-rose-400';
+          return `<button type="button" data-acad-op-idx="${i}" class="text-left rounded-lg bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] p-2.5 space-y-0.5 cursor-pointer transition">
+            <div class="font-semibold text-[11px] truncate">${escapeCoachHtml(o.name)}</div>
+            <div class="font-mono text-[10px]"><span class="${col} font-bold">${o.winRate}% win</span> · <span class="text-[var(--muted-foreground)]">${o.games} game${o.games === 1 ? '' : 's'}</span></div>
+          </button>`;
+        }).join('');
+        swotList.querySelectorAll('button[data-acad-op-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const o = lastSwotReport.openings[parseInt(btn.dataset.acadOpIdx, 10)];
+            if (!o) return;
+            const g = (lastSwotReport.gameRows || []).find(gr => gr.opening === o.name);
+            if (g) {
+              document.getElementById('anPgnInput').value = g.rawPgn;
+              switchMode('analyze');
+              runSingleGameReview(g.parsed, 14);
+            }
+          });
+        });
+      } else {
+        swotWrap.classList.add('hidden');
+      }
+    }
+
+    const doneSet = new Set(loadAcademyDone());
+    const items = TRAINING_ACADEMY.filter(t => t.section === academyActiveSection && t.sub === academyActiveSub);
+    grid.innerHTML = items.map(t => {
+      const done = doneSet.has(t.id);
+      const srcCls = t.sourceType === 'Master Game' ? 'text-indigo-400 bg-indigo-500/15 border-indigo-500/30' : 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30';
+      return `<button type="button" data-acad-id="${t.id}" class="text-left bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] rounded-xl p-3.5 shadow-sm space-y-2 transition cursor-pointer flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${srcCls}">${t.sourceType}</span>
+            <span class="text-[10px] font-mono ${done ? 'text-emerald-400 font-bold' : 'text-[var(--muted-foreground)]'}">${done ? 'Solved ✓' : t.level}</span>
+          </div>
+          <div class="text-xs font-bold">${escapeCoachHtml(t.title)}</div>
+          <p class="text-[11px] text-[var(--muted-foreground)] leading-snug">${escapeCoachHtml(t.brief)}</p>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]/50 text-[10px]">
+          <span class="text-[var(--muted-foreground)] truncate">${escapeCoachHtml(t.modelGame)}</span>
+          <span class="font-semibold text-[var(--primary)] shrink-0">Train →</span>
+        </div>
+      </button>`;
+    }).join('');
+    grid.querySelectorAll('button[data-acad-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const topic = items.find(x => x.id === btn.dataset.acadId);
+        if (topic) openAcademyTopic(topic, items);
+      });
+    });
+  }
+
+  function setAcademySection(sec) {
+    academyActiveSection = sec;
+    activeAcademyTopic = null;
+    const actCls = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer shrink-0';
+    const idleCls = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0';
+    document.querySelectorAll('#academySectionBar button[data-acad-sec]').forEach(b => {
+      b.className = b.dataset.acadSec === sec ? actCls : idleCls;
+    });
+
+    const isDrills = sec === 'drills';
+    document.getElementById('trainMyDrillModes')?.classList.toggle('hidden', !isDrills);
+    document.getElementById('trainStatsRow')?.classList.toggle('hidden', !isDrills);
+    document.getElementById('academyBrowser')?.classList.toggle('hidden', isDrills);
+    document.getElementById('academyActiveBanner')?.classList.add('hidden');
+
+    if (isDrills) {
+      if (trainMode === 'plan') {
+        document.getElementById('trainDrillGrid')?.classList.add('hidden');
+        document.getElementById('trainPlanPanel')?.classList.remove('hidden');
+        renderTrainPlanPanel();
+      } else {
+        document.getElementById('trainPlanPanel')?.classList.add('hidden');
+        document.getElementById('trainDrillGrid')?.classList.remove('hidden');
+        loadCurrentDrill();
+      }
+    } else {
+      document.getElementById('trainPlanPanel')?.classList.add('hidden');
+      document.getElementById('trainDrillGrid')?.classList.add('hidden');
+      academyActiveSub = null;
+      renderAcademyBrowser();
+    }
+  }
+
+  document.querySelectorAll('#academySectionBar button[data-acad-sec]').forEach(btn => {
+    btn.addEventListener('click', () => setAcademySection(btn.dataset.acadSec));
+  });
+  document.getElementById('academyBackToTopicsBtn')?.addEventListener('click', () => {
+    activeAcademyTopic = null;
+    document.getElementById('academyActiveBanner')?.classList.add('hidden');
+    document.getElementById('trainDrillGrid')?.classList.add('hidden');
+    document.getElementById('academyBrowser')?.classList.remove('hidden');
+    renderAcademyBrowser();
+  });
+  document.getElementById('academyOpenSwotBtn')?.addEventListener('click', () => switchMode('swot'));
 
   // Boot
   startNewGame();
